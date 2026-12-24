@@ -6,10 +6,8 @@
   <meta name="color-scheme" content="light" />
   <title>School ID Express</title>
 
-  <!-- html2pdf bundle (html2canvas + jsPDF).
-       For 100% offline Capacitor builds, download this file into www/ and use:
-       <script src="html2pdf.bundle.min.js"></script> -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <!-- jsPDF is loaded lazily by ensureJsPdf() when the user clicks
+       "Download ID Card List" — no need to bundle it upfront. -->
 
   <style>
     * {
@@ -63,14 +61,15 @@
 
     .tab-btn {
       flex: 1;
-      padding: 12px;
+      padding: 12px 4px;
       border: none;
       background: none;
       font-weight: 600;
-      font-size: 14px;
+      font-size: 13px;
       color: #6b7280;
       border-bottom: 3px solid transparent;
       cursor: pointer;
+      white-space: nowrap;
     }
 
     .tab-btn.active {
@@ -105,6 +104,7 @@
     }
 
     input[type="text"],
+    input[type="number"],
     select {
       width: 100%;
       padding: 10px;
@@ -115,6 +115,57 @@
     }
 
     input[type="file"] { font-size: 13px; }
+
+    .group-heading {
+      margin: 16px 0 6px;
+      font-size: 15px;
+      font-weight: 800;
+      color: #1e3a8a;
+      border-bottom: 1px solid #e5e7eb;
+      padding-bottom: 6px;
+    }
+
+    /* ---------- File name hint (short form) ---------- */
+    .file-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-top: 4px;
+    }
+
+    .file-name {
+      flex: 1;
+      font-size: 11px;
+      color: #6b7280;
+      padding: 5px 8px;
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+    }
+
+    .file-name.has-file {
+      color: #16a34a;
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+      font-weight: 600;
+    }
+
+    .file-del-btn {
+      padding: 6px 9px;
+      background: #dc2626;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      flex: 0 0 auto;
+      line-height: 1;
+    }
 
     /* ---------- Camera viewport ---------- */
     .cam-wrap {
@@ -170,6 +221,11 @@
       cursor: pointer;
     }
 
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
     .btn-secondary {
       width: 100%;
       padding: 11px;
@@ -188,6 +244,12 @@
     .row-3 {
       display: grid;
       grid-template-columns: 2fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
 
@@ -220,9 +282,98 @@
       font-weight: 700;
       font-size: 14px;
       cursor: pointer;
+      flex: 0 0 auto;
     }
 
-    /* ---------- A4 sheet: 5 cm x 8 cm cards, 3 x 3 = 9 per page ---------- */
+    /* ---------- Final Edits cards ---------- */
+    .edit-card { padding: 12px; }
+
+    .edit-top {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+
+    .edit-photo-box {
+      width: 92px;
+      flex: 0 0 auto;
+      text-align: center;
+    }
+
+    .edit-photo-box img {
+      width: 92px;
+      height: 110px;
+      object-fit: cover;
+      border: 2px solid #1e3a8a;
+      border-radius: 6px;
+      background: #f9fafb;
+      display: block;
+    }
+
+    .edit-photo-btn {
+      width: 100%;
+      padding: 7px 4px;
+      margin-top: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      display: block;
+    }
+
+    .edit-photo-btn.cam  { background: #1e3a8a; color: #fff; }
+    .edit-photo-btn.file { background: #e5e7eb; color: #111827; }
+
+    .edit-fields {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .edit-extras {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px dashed #e5e7eb;
+    }
+
+    .edit-extras-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: #6b7280;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+
+    .edit-fields-list .field-builder-row,
+    .edit-extras .field-builder-row {
+      margin-top: 6px;
+    }
+
+    .edit-fields-list .field-builder-row input,
+    .edit-extras .field-builder-row input {
+      font-size: 13px;
+      padding: 8px 10px;
+    }
+
+    .edit-extras .btn-icon-add,
+    .edit-extras .btn-icon-del {
+      padding: 8px 11px;
+      font-size: 13px;
+    }
+
+    .edit-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .edit-actions button {
+      flex: 1;
+      margin-top: 0;
+    }
+
+    /* ---------- A4 sheet (for on-screen preview) ---------- */
     .a4-sheet {
       width: 210mm;
       height: 297mm;
@@ -240,8 +391,8 @@
     }
 
     .id-card {
-      width: 50mm;
-      height: 80mm;
+      width: var(--card-w, 50mm);
+      height: var(--card-h, 80mm);
       border: 1px dashed #9ca3af;
       border-radius: 3mm;
       overflow: hidden;
@@ -334,10 +485,24 @@
 
     /* ---------- Preview wrapper ---------- */
     .preview-scaler {
-      overflow-x: auto;
+      overflow: hidden;
       padding: 8px;
       background: #e5e7eb;
       border-radius: 8px;
+    }
+
+    .sheet-scaler {
+      position: relative;
+      margin: 0 auto 10px;
+      overflow: hidden;
+    }
+
+    .sheet-scaler .a4-sheet {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: top left;
+      margin: 0;
     }
 
     .empty-msg {
@@ -349,50 +514,41 @@
       border-radius: 10px;
     }
 
-    /* ---------- Print rules ---------- */
+    /* ---------- Print fallback (if user still Ctrl+P) ---------- */
     @media print {
-      body {
-        background: #fff;
-        padding: 0;
-        margin: 0;
-      }
-
-      .topbar,
-      .tabs,
-      #tab-school,
-      #tab-capture,
-      .no-print {
+      body { background: #fff; padding: 0; margin: 0; }
+      .topbar, .tabs, #tab-school, #tab-capture, #tab-edits, .no-print {
         display: none !important;
       }
-
       #tab-sheets {
         display: block !important;
         padding: 0 !important;
         max-width: none !important;
         margin: 0 !important;
       }
-
       .preview-scaler {
         overflow: visible !important;
         padding: 0 !important;
         background: none !important;
         border-radius: 0 !important;
       }
-
-      .a4-sheet {
-        margin: 0;
-        box-shadow: none;
+      .sheet-scaler {
+        width: auto !important;
+        height: auto !important;
+        overflow: visible !important;
+        margin: 0 !important;
+        position: static !important;
       }
-
-      .a4-sheet:last-child {
-        page-break-after: auto;
-        break-after: auto;
+      .sheet-scaler .a4-sheet {
+        position: static !important;
+        transform: none !important;
+        top: auto !important;
+        left: auto !important;
+        margin: 0 !important;
+        box-shadow: none !important;
       }
-
-      @page {
-        size: A4 portrait;
-        margin: 0;
-      }
+      .a4-sheet:last-child { page-break-after: auto; break-after: auto; }
+      @page { size: A4 portrait; margin: 0; }
     }
   </style>
 </head>
@@ -407,10 +563,11 @@
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('capture', this)">1. Capture</button>
     <button class="tab-btn" onclick="switchTab('school', this)">2. School Setup</button>
-    <button class="tab-btn" onclick="switchTab('sheets', this)">3. Print A4</button>
+    <button class="tab-btn" onclick="switchTab('edits', this)">3. Final Edits</button>
+    <button class="tab-btn" onclick="switchTab('sheets', this)">4. Print A4</button>
   </div>
 
-  <!-- ================= TAB 1: CAMERA + VOICE CAPTURE ================= -->
+  <!-- ================= TAB 1: CAPTURE ================= -->
   <div id="tab-capture" class="section active">
     <div class="card" style="text-align:center;">
       <div class="cam-wrap">
@@ -441,11 +598,11 @@
         </div>
         <div>
           <label for="stuSec">Sec</label>
-          <input type="text" id="stuSec" placeholder="A" />
+          <input type="text" id="stuSec" placeholder="A" maxlength="1"
+                 oninput="this.value = this.value.replace(/[^a-zA-Z]/g, '').slice(0, 1).toUpperCase()" />
         </div>
       </div>
 
-      <!-- Dynamic custom student inputs (Father's Name, Mother's Name, etc.) -->
       <div id="dynamicStudentInputs"></div>
 
       <button class="btn-secondary" onclick="manualSaveStudent()">
@@ -454,9 +611,12 @@
     </div>
   </div>
 
-  <!-- ================= TAB 2: SCHOOL SETUP + CUSTOM FIELD BUILDER ================= -->
+  <!-- ================= TAB 2: SCHOOL SETUP ================= -->
   <div id="tab-school" class="section">
+    <!-- Block 1 -->
     <div class="card">
+      <div class="group-heading" style="margin-top:0;">School Information</div>
+
       <label for="schName">School Name (Same for all cards)</label>
       <input type="text" id="schName" placeholder="City Montessori School" oninput="saveMaster()" />
 
@@ -468,25 +628,54 @@
 
       <label for="schPrincipal">Principal Name (Same for all cards)</label>
       <input type="text" id="schPrincipal" placeholder="Dr. A. K. Singh" oninput="saveMaster()" />
+    </div>
+
+    <!-- Block 2 -->
+    <div class="card">
+      <div class="group-heading" style="margin-top:0;">Card Setup</div>
 
       <label for="schColor">Card Header Color</label>
       <input type="color" id="schColor" value="#1e3a8a" onchange="saveMaster()"
              style="width:100%; height:40px; padding:0; border:1px solid #d1d5db; border-radius:8px;" />
 
+      <div class="row-2">
+        <div>
+          <label for="schCardW">ID Card Width (cm)</label>
+          <input type="number" id="schCardW" min="2" max="10" step="0.5" value="5"
+                 oninput="saveMaster()" />
+        </div>
+        <div>
+          <label for="schCardH">ID Card Height (cm)</label>
+          <input type="number" id="schCardH" min="3" max="12" step="0.5" value="8"
+                 oninput="saveMaster()" />
+        </div>
+      </div>
+
       <label for="schLogo">School Logo (Optional)</label>
       <input type="file" id="schLogo" accept="image/*"
              onchange="loadMasterImage(event, 'logo')" />
+      <div class="file-row">
+        <div class="file-name" id="schLogoName">No file chosen</div>
+        <button type="button" class="file-del-btn" id="schLogoDel"
+                style="display:none;" onclick="clearMasterImage('logo')"
+                title="Remove logo">🗑️</button>
+      </div>
 
       <label for="schSign">Principal Signature Image (Optional)</label>
       <input type="file" id="schSign" accept="image/*"
              onchange="loadMasterImage(event, 'sign')" />
+      <div class="file-row">
+        <div class="file-name" id="schSignName">No file chosen</div>
+        <button type="button" class="file-del-btn" id="schSignDel"
+                style="display:none;" onclick="clearMasterImage('sign')"
+                title="Remove signature">🗑️</button>
+      </div>
     </div>
 
-    <!-- Custom fields manager (+ Add / Delete labels for all students) -->
+    <!-- Block 3 -->
     <div class="card">
-      <h3 style="margin:0 0 4px; font-size:15px; color:#1e3a8a;">
-        ➕ Student Card Labels (Applies to All Students)
-      </h3>
+      <div class="group-heading" style="margin-top:0;">Student Card Labels (Applies to All Students)</div>
+
       <p style="margin:0 0 10px; font-size:12px; color:#4b5563;">
         Add or remove extra fields like Father's Name, Mother's Name, Mobile No., or Roll No.
       </p>
@@ -501,7 +690,25 @@
     </div>
   </div>
 
-  <!-- ================= TAB 3: A4 PRINT SHEETS ================= -->
+  <!-- ================= TAB 3: FINAL EDITS ================= -->
+  <div id="tab-edits" class="section">
+    <div class="card no-print">
+      <label for="editClassFilter">Filter by Class &amp; Section</label>
+      <select id="editClassFilter" onchange="renderEditList()">
+        <option value="ALL">All Classes</option>
+      </select>
+
+      <p style="margin:8px 0 0; font-size:12px; color:#4b5563; line-height:1.4;">
+        ✏️ Edit <strong>any detail</strong> below — name, class, section, custom fields,
+        or replace the photo. You can also <strong>add / delete custom fields for each student
+        individually</strong>. Tap <strong>Save Changes</strong> to apply.
+      </p>
+    </div>
+
+    <div id="editList"></div>
+  </div>
+
+  <!-- ================= TAB 4: PRINT A4 ================= -->
   <div id="tab-sheets" class="section">
     <div class="card no-print">
       <label for="classFilter">Filter Class &amp; Section</label>
@@ -509,12 +716,8 @@
         <option value="ALL">All Classes (Separate Sheet per Class-Sec)</option>
       </select>
 
-      <button class="btn-primary" onclick="exportAndSharePDF()">
-        📤 Export &amp; Share A4 PDF (WhatsApp / Print)
-      </button>
-
-      <button class="btn-secondary" onclick="window.print()">
-        🖨️ Direct Android Print
+      <button class="btn-primary" onclick="downloadIdCardList(this)">
+        📥 Download ID Card List
       </button>
 
       <button class="btn-secondary btn-danger" onclick="clearAllStudents()">
@@ -529,7 +732,7 @@
     "use strict";
 
     /* =========================================================
-       1. DATABASE (localStorage)
+       1. DATABASE
        ========================================================= */
 
     const STORAGE_KEY = "school_id_mobile_db";
@@ -542,14 +745,22 @@
         principal: "",
         color: "#1e3a8a",
         logo: "",
-        sign: ""
+        sign: "",
+        logoName: "",
+        signName: "",
+        cardW: 5,
+        cardH: 8
       },
       customFields: ["Father's Name", "Mother's Name"],
       students: []
     };
 
-    function clone(obj) {
-      return JSON.parse(JSON.stringify(obj));
+    function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+    function clampNum(v, min, max, fallback) {
+      const n = parseFloat(v);
+      if (isNaN(n)) return fallback;
+      return Math.min(max, Math.max(min, n));
     }
 
     function loadDB() {
@@ -558,8 +769,15 @@
         if (!raw) return clone(DEFAULT_STATE);
 
         const parsed = JSON.parse(raw);
+        const master = Object.assign(clone(DEFAULT_STATE.master), parsed.master || {});
+
+        if (typeof master.cardW === "number" && master.cardW > 15) master.cardW = master.cardW / 10;
+        if (typeof master.cardH === "number" && master.cardH > 15) master.cardH = master.cardH / 10;
+        master.cardW = clampNum(master.cardW, 2, 10, 5);
+        master.cardH = clampNum(master.cardH, 3, 12, 8);
+
         return {
-          master: Object.assign(clone(DEFAULT_STATE.master), parsed.master || {}),
+          master: master,
           customFields: Array.isArray(parsed.customFields) && parsed.customFields.length
             ? parsed.customFields.slice()
             : clone(DEFAULT_STATE.customFields),
@@ -575,6 +793,7 @@
     let lastSnap = "";
     let cameraStream = null;
     let isCounting = false;
+    let micPermissionPromise = null;
 
     function persistDB() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
@@ -600,8 +819,17 @@
       return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     }
 
-    /* Extract the base word used for spoken matching from a custom label.
-       e.g. "Father's Name" -> "father", "Roll No." -> "roll" */
+    function shortName(name) {
+      if (!name) return "";
+      name = String(name);
+      if (name.length <= 26) return name;
+      const dot = name.lastIndexOf(".");
+      const ext = (dot > 0 && name.length - dot <= 5) ? name.slice(dot) : "";
+      const base = ext ? name.slice(0, dot) : name;
+      if (base.length <= 16) return base + ext;
+      return base.slice(0, 12) + "…" + ext;
+    }
+
     function labelBaseWord(label) {
       return String(label || "")
         .toLowerCase()
@@ -611,8 +839,39 @@
         .split(/\s+/)[0] || "";
     }
 
+    function sortStudents(list) {
+      return list.slice().sort(function (a, b) {
+        const nA = parseInt(a.cls, 10);
+        const nB = parseInt(b.cls, 10);
+        if (!isNaN(nA) && !isNaN(nB) && nA !== nB) return nA - nB;
+        if (a.cls !== b.cls) return String(a.cls).localeCompare(String(b.cls));
+        return String(a.sec).localeCompare(String(b.sec));
+      });
+    }
+
     /* =========================================================
-       3. TAB SWITCHING
+       3. MIC PERMISSION (prompts only once)
+       ========================================================= */
+
+    function ensureMicPermission() {
+      if (micPermissionPromise) return micPermissionPromise;
+      micPermissionPromise = (async function () {
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          return true;
+        } catch (err) {
+          console.warn("Mic permission failed:", err);
+          micPermissionPromise = null;
+          return false;
+        }
+      })();
+      return micPermissionPromise;
+    }
+
+    /* =========================================================
+       4. TABS
        ========================================================= */
 
     function switchTab(name, btn) {
@@ -627,12 +886,13 @@
       if (section) section.classList.add("active");
       if (btn) btn.classList.add("active");
 
-      if (name === "sheets") renderA4Sheets();
       if (name === "capture") startCamera();
+      if (name === "edits")   renderEditList();
+      if (name === "sheets")  renderA4Sheets();
     }
 
     /* =========================================================
-       4. SCHOOL MASTER SETUP
+       5. SCHOOL MASTER
        ========================================================= */
 
     function saveMaster() {
@@ -641,6 +901,8 @@
       db.master.session = document.getElementById("schSession").value.trim() || "2026-27";
       db.master.principal = document.getElementById("schPrincipal").value.trim();
       db.master.color = document.getElementById("schColor").value || "#1e3a8a";
+      db.master.cardW = clampNum(document.getElementById("schCardW").value, 2, 10, 5);
+      db.master.cardH = clampNum(document.getElementById("schCardH").value, 3, 12, 8);
       persistDB();
     }
 
@@ -648,15 +910,72 @@
       const file = event.target.files && event.target.files[0];
       if (!file) return;
 
+      db.master[field + "Name"] = file.name;
+
+      const hintId = field === "logo" ? "schLogoName" : "schSignName";
+      const delId  = field === "logo" ? "schLogoDel"  : "schSignDel";
+
+      const hintEl = document.getElementById(hintId);
+      if (hintEl) {
+        hintEl.textContent = shortName(file.name) + "  ·  " +
+          Math.max(1, Math.round(file.size / 1024)) + " KB";
+        hintEl.classList.add("has-file");
+      }
+
+      const delEl = document.getElementById(delId);
+      if (delEl) delEl.style.display = "inline-block";
+
       const reader = new FileReader();
       reader.onload = function () {
         db.master[field] = reader.result;
         persistDB();
       };
       reader.readAsDataURL(file);
-
-      // Allow picking the same file again later.
       event.target.value = "";
+    }
+
+    function clearMasterImage(field) {
+      db.master[field] = "";
+      db.master[field + "Name"] = "";
+
+      const inputId = field === "logo" ? "schLogo" : "schSign";
+      const inputEl = document.getElementById(inputId);
+      if (inputEl) inputEl.value = "";
+
+      renderMasterFileHints();
+      persistDB();
+    }
+
+    function renderMasterFileHints() {
+      const logoEl  = document.getElementById("schLogoName");
+      const logoDel = document.getElementById("schLogoDel");
+      if (logoEl) {
+        if (db.master.logo) {
+          const nm = db.master.logoName || "logo image";
+          logoEl.textContent = shortName(nm) + "  ·  saved";
+          logoEl.classList.add("has-file");
+          if (logoDel) logoDel.style.display = "inline-block";
+        } else {
+          logoEl.textContent = "No file chosen";
+          logoEl.classList.remove("has-file");
+          if (logoDel) logoDel.style.display = "none";
+        }
+      }
+
+      const signEl  = document.getElementById("schSignName");
+      const signDel = document.getElementById("schSignDel");
+      if (signEl) {
+        if (db.master.sign) {
+          const nm = db.master.signName || "signature image";
+          signEl.textContent = shortName(nm) + "  ·  saved";
+          signEl.classList.add("has-file");
+          if (signDel) signDel.style.display = "inline-block";
+        } else {
+          signEl.textContent = "No file chosen";
+          signEl.classList.remove("has-file");
+          if (signDel) signDel.style.display = "none";
+        }
+      }
     }
 
     function loadMasterIntoForm() {
@@ -665,19 +984,20 @@
       document.getElementById("schSession").value = db.master.session || "2026-27";
       document.getElementById("schPrincipal").value = db.master.principal || "";
       document.getElementById("schColor").value = db.master.color || "#1e3a8a";
+      document.getElementById("schCardW").value = db.master.cardW || 5;
+      document.getElementById("schCardH").value = db.master.cardH || 8;
+      renderMasterFileHints();
     }
 
     /* =========================================================
-       5. CUSTOM FIELDS (add / rename / delete for all students)
+       6. CUSTOM FIELDS (global)
        ========================================================= */
 
     function renderCustomFieldControls() {
       const builderList = document.getElementById("customFieldsList");
       const studentInputs = document.getElementById("dynamicStudentInputs");
 
-      // --- Tab 2: list of editable labels with delete buttons ---
       builderList.innerHTML = "";
-
       db.customFields.forEach(function (label, idx) {
         const row = document.createElement("div");
         row.className = "field-builder-row";
@@ -689,15 +1009,12 @@
         builderList.appendChild(row);
       });
 
-      // --- Tab 1: matching input for each label ---
       studentInputs.innerHTML = "";
-
-      db.customFields.forEach(function (label, idx) {
+      db.customFields.forEach(function (label) {
         const wrap = document.createElement("div");
         wrap.innerHTML =
           '<label>' + escapeHtml(label) + '</label>' +
           '<input type="text" class="custom-stu-input"' +
-            ' data-field-idx="' + idx + '"' +
             ' placeholder="' + escapeHtml(label) + '" />';
         studentInputs.appendChild(wrap);
       });
@@ -707,20 +1024,15 @@
       const input = document.getElementById("newFieldLabel");
       const label = input.value.trim();
       if (!label) return;
-
       if (db.customFields.includes(label)) {
         alert('"' + label + '" already exists.');
         return;
       }
-
       db.customFields.push(label);
-
-      // Ensure every existing student gets a slot for the new field.
       db.students.forEach(function (s) {
         if (!s.extras) s.extras = {};
         if (!(label in s.extras)) s.extras[label] = "";
       });
-
       input.value = "";
       persistDB();
       renderCustomFieldControls();
@@ -729,24 +1041,18 @@
     function renameCustomField(idx, newLabel) {
       const oldLabel = db.customFields[idx];
       if (oldLabel == null) return;
-
       const trimmed = newLabel.trim() || oldLabel;
       if (trimmed === oldLabel) return;
-
       db.customFields[idx] = trimmed;
 
-      // Migrate every student's stored value to the new key.
       db.students.forEach(function (s) {
         if (s.extras && oldLabel in s.extras) {
           s.extras[trimmed] = s.extras[oldLabel];
           delete s.extras[oldLabel];
         }
       });
-
       persistDB();
 
-      // Update the visible label + placeholder in Tab 1 without re-rendering
-      // (so already-typed values in other fields are preserved).
       const capLabels = document.querySelectorAll("#dynamicStudentInputs label");
       const capInputs = document.querySelectorAll("#dynamicStudentInputs .custom-stu-input");
       if (capLabels[idx]) capLabels[idx].textContent = trimmed;
@@ -756,23 +1062,18 @@
     function deleteCustomField(idx) {
       const removedLabel = db.customFields[idx];
       if (removedLabel == null) return;
-
       if (!confirm('Remove "' + removedLabel + '" from all students and ID cards?')) return;
 
       db.customFields.splice(idx, 1);
-
       db.students.forEach(function (s) {
-        if (s.extras && removedLabel in s.extras) {
-          delete s.extras[removedLabel];
-        }
+        if (s.extras && removedLabel in s.extras) delete s.extras[removedLabel];
       });
-
       persistDB();
       renderCustomFieldControls();
     }
 
     /* =========================================================
-       6. CAMERA
+       7. CAMERA
        ========================================================= */
 
     async function startCamera() {
@@ -782,28 +1083,13 @@
       if (cameraStream && cameraStream.active) return;
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        statusEl.textContent =
-          "Camera API unavailable. Open this page over HTTPS or localhost.";
+        statusEl.textContent = "Camera API unavailable. Open this page over HTTPS or localhost.";
         return;
       }
 
       const attempts = [
-        {
-          video: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 720 },
-            height: { ideal: 960 }
-          },
-          audio: false
-        },
-        {
-          video: {
-            facingMode: { ideal: "user" },
-            width: { ideal: 720 },
-            height: { ideal: 960 }
-          },
-          audio: false
-        },
+        { video: { facingMode: { ideal: "environment" }, width: { ideal: 720 }, height: { ideal: 960 } }, audio: false },
+        { video: { facingMode: { ideal: "user" }, width: { ideal: 720 }, height: { ideal: 960 } }, audio: false },
         { video: true, audio: false }
       ];
 
@@ -829,14 +1115,15 @@
     }
 
     /* =========================================================
-       7. CAPTURE: 2-SEC COUNTDOWN → PHOTO → VOICE
+       8. CAPTURE
        ========================================================= */
 
     function runAutoCapture() {
       if (isCounting) return;
-
       const countEl = document.getElementById("countText");
       const statusEl = document.getElementById("statusMsg");
+
+      ensureMicPermission();
 
       isCounting = true;
       let sec = 2;
@@ -845,11 +1132,7 @@
 
       const timer = setInterval(function () {
         sec -= 1;
-
-        if (sec > 0) {
-          countEl.textContent = sec;
-          return;
-        }
+        if (sec > 0) { countEl.textContent = sec; return; }
 
         clearInterval(timer);
         countEl.textContent = "";
@@ -860,7 +1143,6 @@
           statusEl.textContent = "Camera not ready yet. Wait a moment and tap again.";
           return;
         }
-
         startVoiceInput();
       }, 1000);
     }
@@ -869,17 +1151,14 @@
       const video = document.getElementById("camVideo");
       const vw = video.videoWidth;
       const vh = video.videoHeight;
-
       if (!vw || !vh) return false;
 
       const OUT_W = 440;
       const OUT_H = 520;
-
       const canvas = document.createElement("canvas");
       canvas.width = OUT_W;
       canvas.height = OUT_H;
 
-      // Center-crop the camera frame to the output aspect ratio (no stretching).
       const scale = Math.max(OUT_W / vw, OUT_H / vh);
       const sw = OUT_W / scale;
       const sh = OUT_H / scale;
@@ -891,18 +1170,23 @@
       lastSnap = canvas.toDataURL("image/jpeg", 0.88);
       document.getElementById("statusMsg").textContent =
         "📸 Photo snapped! Listening for Name, Class, Sec, Father/Mother...";
-
       return true;
     }
 
     /* =========================================================
-       8. VOICE RECOGNITION
+       9. VOICE
        ========================================================= */
 
-    function startVoiceInput() {
+    async function startVoiceInput() {
       const statusEl = document.getElementById("statusMsg");
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const ok = await ensureMicPermission();
+      if (!ok) {
+        statusEl.textContent =
+          "Microphone permission required. Enable it in Android Settings, then try again.";
+        return;
+      }
 
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRec) {
         statusEl.textContent = "Photo saved! Fill details below.";
         return;
@@ -919,21 +1203,21 @@
         statusEl.textContent = 'Heard: "' + spoken + '"';
 
         const parsed = parseStudentSpeech(spoken);
-
         document.getElementById("stuName").value = parsed.name;
         document.getElementById("stuClass").value = parsed.cls;
-        document.getElementById("stuSec").value = parsed.sec;
 
-        // Fill matching spoken custom fields.
+        const secInput = document.getElementById("stuSec");
+        const secVal = (parsed.sec || "").replace(/[^a-zA-Z]/g, "").slice(0, 1).toUpperCase();
+        secInput.value = secVal;
+
         document.querySelectorAll(".custom-stu-input").forEach(function (inp) {
-          const idx = parseInt(inp.dataset.fieldIdx, 10);
-          const fieldLabel = db.customFields[idx];
+          const labelEl = inp.previousElementSibling;
+          const fieldLabel = labelEl ? labelEl.textContent : "";
           if (fieldLabel && parsed.extras[fieldLabel]) {
             inp.value = parsed.extras[fieldLabel];
           }
         });
 
-        // Auto-save if everything needed is present; otherwise let the operator verify.
         const hasBlankCustom = Array.from(
           document.querySelectorAll(".custom-stu-input")
         ).some(function (i) { return !i.value.trim(); });
@@ -951,69 +1235,42 @@
           "Voice unclear (" + event.error + ") — edit fields below and tap Save Card.";
       };
 
-      try {
-        rec.start();
-      } catch (err) {
-        statusEl.textContent =
-          "Microphone busy. Edit the fields below and tap Save Card.";
-      }
+      try { rec.start(); }
+      catch (err) { statusEl.textContent = "Microphone busy. Edit the fields below and tap Save Card."; }
     }
 
-    /**
-     * Parses phrases such as:
-     *   "Aarav Sharma class 5 section B father Rajesh Sharma mother Sunita Sharma"
-     */
     function parseStudentSpeech(text) {
       const clean = String(text || "").replace(/\s+/g, " ").trim();
 
-      // Build the list of stop-words from built-in + custom field base words.
-      const baseWords = db.customFields
-        .map(labelBaseWord)
-        .filter(Boolean);
-
+      const baseWords = db.customFields.map(labelBaseWord).filter(Boolean);
       const allStopWords = Array.from(new Set(
         ["class", "grade", "standard", "section", "sec",
-         "father", "mother", "mobile", "phone", "roll"]
-          .concat(baseWords)
+         "father", "mother", "mobile", "phone", "roll"].concat(baseWords)
       ));
-
       const stopPattern = allStopWords.map(escapeRegex).join("|");
 
-      // First keyword occurrence → student name stops here.
       const keywordRegex = new RegExp("\\b(?:" + stopPattern + ")\\b", "i");
       const firstKw = clean.match(keywordRegex);
-
       let name = firstKw
         ? clean.slice(0, firstKw.index).replace(/[,.;:\-]+$/g, "").trim()
         : clean;
+      name = name.replace(/\s+/g, " ").trim().replace(/\b\w/g, function (c) { return c.toUpperCase(); });
 
-      name = name
-        .replace(/\s+/g, " ")
-        .trim()
-        .replace(/\b\w/g, function (c) { return c.toUpperCase(); });
-
-      // Class / section
       const clsMatch = clean.match(/\b(?:class|grade|standard|std)\s*([a-z0-9]+)/i);
       const secMatch = clean.match(/\b(?:section|sec)\s*([a-z0-9]+)/i);
 
-      // Custom field values: e.g. "father Rajesh Sharma" → "Rajesh Sharma"
       const extras = {};
       db.customFields.forEach(function (label) {
         const baseWord = labelBaseWord(label);
         if (!baseWord) return;
-
         const pattern = new RegExp(
           "\\b" + escapeRegex(baseWord) +
           "(?:'s)?(?:\\s+name)?\\s+([^,]+?)" +
-          "(?=\\s+\\b(?:" + stopPattern + ")\\b|$)",
-          "i"
+          "(?=\\s+\\b(?:" + stopPattern + ")\\b|$)", "i"
         );
-
         const m = clean.match(pattern);
         if (m && m[1]) {
-          extras[label] = m[1].trim().replace(/\b\w/g, function (c) {
-            return c.toUpperCase();
-          });
+          extras[label] = m[1].trim().replace(/\b\w/g, function (c) { return c.toUpperCase(); });
         }
       });
 
@@ -1026,160 +1283,398 @@
     }
 
     /* =========================================================
-       9. SAVE STUDENT
+       10. SAVE STUDENT
        ========================================================= */
 
     function manualSaveStudent() {
       const name = document.getElementById("stuName").value.trim();
       const cls = (document.getElementById("stuClass").value.trim() || "NA").toUpperCase();
-      const sec = (document.getElementById("stuSec").value.trim() || "A").toUpperCase();
+      const secRaw = document.getElementById("stuSec").value
+        .replace(/[^a-zA-Z]/g, "").slice(0, 1).toUpperCase();
+      const sec = secRaw || "A";
 
-      if (!name) {
-        alert("Enter the student's name first.");
-        return;
-      }
-
-      if (!lastSnap) {
-        alert("Capture a photo first.");
-        return;
-      }
+      if (!name) { alert("Enter the student's name first."); return; }
+      if (!lastSnap) { alert("Capture a photo first."); return; }
 
       const extras = {};
       document.querySelectorAll(".custom-stu-input").forEach(function (inp) {
-        const idx = parseInt(inp.dataset.fieldIdx, 10);
-        const label = db.customFields[idx];
+        const labelEl = inp.previousElementSibling;
+        const label = labelEl ? labelEl.textContent : "";
         if (label) {
           extras[label] = inp.value.trim();
-          inp.value = ""; // reset for next student
+          inp.value = "";
         }
       });
 
       db.students.push({
         id: Date.now(),
-        name: name,
-        cls: cls,
-        sec: sec,
-        photo: lastSnap,
-        extras: extras
+        name: name, cls: cls, sec: sec,
+        photo: lastSnap, extras: extras
       });
-
       persistDB();
 
       document.getElementById("stuName").value = "";
+      document.getElementById("stuClass").value = "";
+      document.getElementById("stuSec").value = "";
+      lastSnap = "";
+
       document.getElementById("statusMsg").textContent =
         "✅ Saved " + name + " (Class " + cls + "-" + sec + "). Ready for the next student!";
     }
 
     /* =========================================================
-       10. A4 SHEET RENDERING
+       11. FINAL EDITS
+       ========================================================= */
+
+    function renderEditList() {
+      const container = document.getElementById("editList");
+      const filterSelect = document.getElementById("editClassFilter");
+      if (!container || !filterSelect) return;
+
+      const sorted = sortStudents(db.students);
+      const keys = [];
+      sorted.forEach(function (stu) {
+        const key = (stu.cls || "NA") + "-" + (stu.sec || "A");
+        if (!keys.includes(key)) keys.push(key);
+      });
+
+      const prevSelected = filterSelect.value || "ALL";
+      const selected = (prevSelected !== "ALL" && keys.includes(prevSelected)) ? prevSelected : "ALL";
+
+      filterSelect.innerHTML =
+        '<option value="ALL">All Classes (' + sorted.length + ')</option>' +
+        keys.map(function (k) {
+          return '<option value="' + escapeHtml(k) + '"' +
+            (selected === k ? " selected" : "") + '>Class ' + escapeHtml(k) + '</option>';
+        }).join("");
+      filterSelect.value = selected;
+
+      const visible = selected === "ALL"
+        ? sorted
+        : sorted.filter(function (s) {
+            return (s.cls || "NA") + "-" + (s.sec || "A") === selected;
+          });
+
+      container.innerHTML = "";
+      if (!visible.length) {
+        container.innerHTML =
+          '<div class="empty-msg">No students to edit yet. Capture a student first on Tab 1.</div>';
+        return;
+      }
+
+      const SEC_ONINPUT =
+        "this.value=this.value.replace(/[^a-zA-Z]/g,'').slice(0,1).toUpperCase()";
+      const globalSet = new Set(db.customFields);
+
+      visible.forEach(function (stu) {
+        const card = document.createElement("div");
+        card.className = "card edit-card";
+
+        let fieldRowsHtml = "";
+        db.customFields.forEach(function (label) {
+          const val = (stu.extras && stu.extras[label]) ? stu.extras[label] : "";
+          fieldRowsHtml +=
+            '<div class="field-builder-row">' +
+              '<input type="text" value="' + escapeHtml(val) + '"' +
+                ' data-edit-extra-for="' + stu.id + '"' +
+                ' data-label="' + escapeHtml(label) + '"' +
+                ' placeholder="' + escapeHtml(label) + '" />' +
+            '</div>';
+        });
+        Object.keys(stu.extras || {}).forEach(function (label) {
+          if (globalSet.has(label)) return;
+          const val = stu.extras[label] || "";
+          fieldRowsHtml +=
+            '<div class="field-builder-row">' +
+              '<input type="text" value="' + escapeHtml(val) + '"' +
+                ' data-edit-extra-for="' + stu.id + '"' +
+                ' data-label="' + escapeHtml(label) + '"' +
+                ' placeholder="' + escapeHtml(label) + '" />' +
+              '<button type="button" class="btn-icon-del" title="Remove field from this student"' +
+                ' onclick="removeStudentFieldRow(this)">🗑️</button>' +
+            '</div>';
+        });
+
+        const addFieldHtml =
+          '<div class="field-builder-row">' +
+            '<input type="text" id="edit-newfield-' + stu.id + '"' +
+              ' placeholder="Add field for this student only" />' +
+            '<button type="button" class="btn-icon-add"' +
+              ' onclick="addStudentField(' + stu.id + ')">+ Add</button>' +
+          '</div>';
+
+        card.innerHTML =
+          '<div class="edit-top">' +
+            '<div class="edit-photo-box">' +
+              '<img id="edit-photo-' + stu.id + '" src="' + escapeHtml(stu.photo) + '" alt="" />' +
+              '<input type="file" id="edit-file-' + stu.id + '" accept="image/*" style="display:none"' +
+                ' onchange="editPhotoFromFile(' + stu.id + ', event)" />' +
+              '<button type="button" class="edit-photo-btn cam"' +
+                ' onclick="editPhotoFromCamera(' + stu.id + ')">📷 Camera</button>' +
+              '<button type="button" class="edit-photo-btn file"' +
+                ' onclick="triggerEditFile(' + stu.id + ')">📁 File</button>' +
+            '</div>' +
+            '<div class="edit-fields">' +
+              '<label>Student Name</label>' +
+              '<input type="text" id="edit-name-' + stu.id + '" value="' + escapeHtml(stu.name) + '" />' +
+              '<div class="row-2">' +
+                '<div>' +
+                  '<label>Class</label>' +
+                  '<input type="text" id="edit-cls-' + stu.id + '" value="' + escapeHtml(stu.cls) + '" />' +
+                '</div>' +
+                '<div>' +
+                  '<label>Sec</label>' +
+                  '<input type="text" id="edit-sec-' + stu.id + '" value="' + escapeHtml(stu.sec) + '"' +
+                    ' maxlength="1" oninput="' + SEC_ONINPUT + '" />' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="edit-extras">' +
+            '<div class="edit-extras-title">Custom Fields</div>' +
+            '<div class="edit-fields-list" id="edit-fields-list-' + stu.id + '">' +
+              fieldRowsHtml +
+            '</div>' +
+            addFieldHtml +
+          '</div>' +
+          '<div class="edit-actions">' +
+            '<button type="button" class="btn-secondary"' +
+              ' onclick="saveEdit(' + stu.id + ', this)">✔️ Save Changes</button>' +
+            '<button type="button" class="btn-secondary btn-danger"' +
+              ' onclick="deleteStudent(' + stu.id + ')">🗑️ Delete</button>' +
+          '</div>';
+
+        container.appendChild(card);
+      });
+    }
+
+    function addStudentField(studentId) {
+      const input = document.getElementById("edit-newfield-" + studentId);
+      if (!input) return;
+      const label = input.value.trim();
+      if (!label) return;
+      const list = document.getElementById("edit-fields-list-" + studentId);
+      if (!list) return;
+
+      const existing = list.querySelectorAll("[data-label]");
+      for (let i = 0; i < existing.length; i++) {
+        if (existing[i].dataset.label === label) {
+          alert('"' + label + '" already exists for this student.');
+          return;
+        }
+      }
+
+      const row = document.createElement("div");
+      row.className = "field-builder-row";
+
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.value = "";
+      inp.dataset.editExtraFor = String(studentId);
+      inp.dataset.label = label;
+      inp.placeholder = label;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-icon-del";
+      btn.title = "Remove field from this student";
+      btn.textContent = "🗑️";
+      btn.onclick = function () { row.remove(); };
+
+      row.appendChild(inp);
+      row.appendChild(btn);
+      list.appendChild(row);
+      input.value = "";
+    }
+
+    function removeStudentFieldRow(btn) {
+      const row = btn.closest(".field-builder-row");
+      if (row) row.remove();
+    }
+
+    function triggerEditFile(studentId) {
+      const el = document.getElementById("edit-file-" + studentId);
+      if (el) el.click();
+    }
+
+    function editPhotoFromFile(studentId, event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function () {
+        const img = document.getElementById("edit-photo-" + studentId);
+        if (img) img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = "";
+    }
+
+    function editPhotoFromCamera(studentId) {
+      const video = document.getElementById("camVideo");
+      if (!video || !video.videoWidth) {
+        alert("Camera is not active. Open the Capture tab once to start the camera, then come back.");
+        return;
+      }
+
+      const OUT_W = 440, OUT_H = 520;
+      const canvas = document.createElement("canvas");
+      canvas.width = OUT_W;
+      canvas.height = OUT_H;
+
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const scale = Math.max(OUT_W / vw, OUT_H / vh);
+      const sw = OUT_W / scale;
+      const sh = OUT_H / scale;
+      const sx = (vw - sw) / 2;
+      const sy = (vh - sh) / 2;
+
+      canvas.getContext("2d").drawImage(video, sx, sy, sw, sh, 0, 0, OUT_W, OUT_H);
+      const data = canvas.toDataURL("image/jpeg", 0.88);
+      const img = document.getElementById("edit-photo-" + studentId);
+      if (img) img.src = data;
+    }
+
+    function saveEdit(studentId, btn) {
+      const stu = db.students.find(function (s) { return s.id === studentId; });
+      if (!stu) return;
+
+      const nameEl  = document.getElementById("edit-name-" + studentId);
+      const clsEl   = document.getElementById("edit-cls-" + studentId);
+      const secEl   = document.getElementById("edit-sec-" + studentId);
+      const photoEl = document.getElementById("edit-photo-" + studentId);
+
+      const name = nameEl ? nameEl.value.trim() : "";
+      if (!name) { alert("Student name is required."); return; }
+
+      const secRaw = secEl
+        ? secEl.value.replace(/[^a-zA-Z]/g, "").slice(0, 1).toUpperCase()
+        : "";
+
+      stu.name = name;
+      stu.cls = (clsEl && clsEl.value.trim()) ? clsEl.value.trim().toUpperCase() : "NA";
+      stu.sec = secRaw || "A";
+      if (photoEl && photoEl.src) stu.photo = photoEl.src;
+
+      const newExtras = {};
+      document.querySelectorAll('[data-edit-extra-for="' + studentId + '"]').forEach(function (inp) {
+        const label = inp.dataset.label;
+        if (label) newExtras[label] = inp.value.trim();
+      });
+      stu.extras = newExtras;
+
+      persistDB();
+
+      if (btn) {
+        const original = btn.textContent;
+        btn.textContent = "✔️ Saved";
+        btn.disabled = true;
+        setTimeout(function () {
+          btn.textContent = original;
+          btn.disabled = false;
+        }, 1200);
+      }
+    }
+
+    function deleteStudent(studentId) {
+      const stu = db.students.find(function (s) { return s.id === studentId; });
+      if (!stu) return;
+      if (!confirm('Delete "' + stu.name + '" (Class ' + stu.cls + '-' + stu.sec + ')?')) return;
+      db.students = db.students.filter(function (s) { return s.id !== studentId; });
+      persistDB();
+      renderEditList();
+    }
+
+    /* =========================================================
+       12. A4 PREVIEW (on-screen)
        ========================================================= */
 
     function cardHTML(student) {
       const m = db.master;
       const color = escapeHtml(m.color || "#1e3a8a");
+      const logoHtml = m.logo ? '<img src="' + escapeHtml(m.logo) + '" class="id-logo" alt="logo" />' : "";
+      const signHtml = m.sign ? '<img src="' + escapeHtml(m.sign) + '" class="id-sign" alt="signature" />' : "";
 
-      const logoHtml = m.logo
-        ? '<img src="' + escapeHtml(m.logo) + '" class="id-logo" alt="logo" />'
-        : "";
+      const globalSet = new Set(db.customFields);
+      const extras = student.extras || {};
+      const rows = [];
 
-      const signHtml = m.sign
-        ? '<img src="' + escapeHtml(m.sign) + '" class="id-sign" alt="signature" />'
-        : "";
-
-      // Render every active custom field.
-      const customRowsHtml = db.customFields.map(function (label) {
-        const val = (student.extras && student.extras[label])
-          ? student.extras[label]
-          : "-";
-        return (
-          '<div class="id-row">' +
-            '<strong>' + escapeHtml(label) + ':</strong> ' + escapeHtml(val) +
-          '</div>'
-        );
-      }).join("");
+      db.customFields.forEach(function (label) {
+        const val = (extras[label] && String(extras[label]).trim()) ? extras[label] : "-";
+        rows.push('<div class="id-row"><strong>' + escapeHtml(label) + ':</strong> ' + escapeHtml(val) + '</div>');
+      });
+      Object.keys(extras).forEach(function (label) {
+        if (globalSet.has(label)) return;
+        const val = (extras[label] && String(extras[label]).trim()) ? extras[label] : "-";
+        rows.push('<div class="id-row"><strong>' + escapeHtml(label) + ':</strong> ' + escapeHtml(val) + '</div>');
+      });
 
       return (
         '<div class="id-card">' +
-          '<div class="id-head" style="background:' + color + ';">' +
-            logoHtml +
-            '<div>' +
-              '<div class="id-school">' + escapeHtml(m.name || "SCHOOL NAME") + '</div>' +
-              '<div class="id-addr">' + escapeHtml(m.address || "") + '</div>' +
-            '</div>' +
+          '<div class="id-head" style="background:' + color + ';">' + logoHtml +
+            '<div><div class="id-school">' + escapeHtml(m.name || "SCHOOL NAME") + '</div>' +
+            '<div class="id-addr">' + escapeHtml(m.address || "") + '</div></div>' +
           '</div>' +
-
           '<div class="id-photo" style="border-color:' + color + ';">' +
             '<img src="' + escapeHtml(student.photo) + '" alt="' + escapeHtml(student.name) + '" />' +
           '</div>' +
-
           '<div class="id-body">' +
-            '<div class="id-name" style="color:' + color + ';">' +
-              escapeHtml(student.name) +
-            '</div>' +
-            '<div class="id-row">' +
-              '<strong>Class:</strong> ' + escapeHtml(student.cls) +
-              ' &nbsp;|&nbsp; <strong>Sec:</strong> ' + escapeHtml(student.sec) +
-            '</div>' +
-            customRowsHtml +
-            '<div class="id-row">' +
-              '<strong>Session:</strong> ' + escapeHtml(m.session || "") +
-            '</div>' +
+            '<div class="id-name" style="color:' + color + ';">' + escapeHtml(student.name) + '</div>' +
+            '<div class="id-row"><strong>Class:</strong> ' + escapeHtml(student.cls) +
+              ' &nbsp;|&nbsp; <strong>Sec:</strong> ' + escapeHtml(student.sec) + '</div>' +
+            rows.join("") +
+            '<div class="id-row"><strong>Session:</strong> ' + escapeHtml(m.session || "") + '</div>' +
           '</div>' +
-
           '<div class="id-foot">' +
             '<span>ID: ' + escapeHtml(String(student.id).slice(-4)) + '</span>' +
-            '<span class="id-foot-right">' +
-              signHtml +
-              '<strong>' + escapeHtml(m.principal || "Principal") + '</strong>' +
-              '<br/>Principal' +
+            '<span class="id-foot-right">' + signHtml +
+              '<strong>' + escapeHtml(m.principal || "Principal") + '</strong><br/>Principal' +
             '</span>' +
           '</div>' +
         '</div>'
       );
     }
 
+    function computeGridLayout() {
+      const cardW = clampNum(db.master.cardW, 2, 10, 5) * 10; // cm -> mm
+      const cardH = clampNum(db.master.cardH, 3, 12, 8) * 10;
+
+      const CONTENT_W = 210 - 15 * 2; // 180mm
+      const CONTENT_H = 297 - 12 * 2; // 273mm
+      const GAP_X = 10, GAP_Y = 8;
+
+      const cols = Math.max(1, Math.floor((CONTENT_W + GAP_X) / (cardW + GAP_X)));
+      const rows = Math.max(1, Math.floor((CONTENT_H + GAP_Y) / (cardH + GAP_Y)));
+
+      return { cardW: cardW, cardH: cardH, cols: cols, rows: rows, perPage: Math.max(1, cols * rows) };
+    }
+
     function renderA4Sheets() {
       const container = document.getElementById("sheetsContainer");
       const filterSelect = document.getElementById("classFilter");
+      const layout = computeGridLayout();
+      const sorted = sortStudents(db.students);
 
-      // Sort by Class (numeric first), then Section.
-      const sorted = db.students.slice().sort(function (a, b) {
-        const nA = parseInt(a.cls, 10);
-        const nB = parseInt(b.cls, 10);
-
-        if (!isNaN(nA) && !isNaN(nB) && nA !== nB) return nA - nB;
-        if (a.cls !== b.cls) return String(a.cls).localeCompare(String(b.cls));
-        return String(a.sec).localeCompare(String(b.sec));
-      });
-
-      // Group into buckets: { "5-A": [...], "5-B": [...] }
       const grouped = {};
       sorted.forEach(function (stu) {
         const key = (stu.cls || "NA") + "-" + (stu.sec || "A");
         if (!grouped[key]) grouped[key] = [];
         grouped[key].push(stu);
       });
-
       const keys = Object.keys(grouped);
 
-      // Preserve current filter selection if it still exists.
       let selected = filterSelect.value || "ALL";
       if (selected !== "ALL" && !grouped[selected]) selected = "ALL";
 
       filterSelect.innerHTML =
         '<option value="ALL">All Classes (' + sorted.length + ' Cards)</option>' +
         keys.map(function (k) {
-          return (
-            '<option value="' + escapeHtml(k) + '"' +
+          return '<option value="' + escapeHtml(k) + '"' +
             (selected === k ? " selected" : "") + '>' +
-            'Class ' + escapeHtml(k) + ' (' + grouped[k].length + ')</option>'
-          );
+            'Class ' + escapeHtml(k) + ' (' + grouped[k].length + ')</option>';
         }).join("");
-
       filterSelect.value = selected;
 
       container.innerHTML = "";
-
       if (!sorted.length) {
         container.innerHTML =
           '<div class="empty-msg">No students saved yet. Capture a photo on the "Capture" tab.</div>';
@@ -1187,129 +1682,463 @@
       }
 
       const keysToRender = selected === "ALL" ? keys : [selected];
-
       keysToRender.forEach(function (key) {
         const list = grouped[key] || [];
-
-        for (let i = 0; i < list.length; i += 9) {
-          const slice = list.slice(i, i + 9);
-
+        for (let i = 0; i < list.length; i += layout.perPage) {
+          const slice = list.slice(i, i + layout.perPage);
           const sheet = document.createElement("div");
           sheet.className = "a4-sheet";
+          sheet.style.gridTemplateColumns = "repeat(" + layout.cols + ", " + layout.cardW + "mm)";
+          sheet.style.gridTemplateRows = "repeat(" + layout.rows + ", " + layout.cardH + "mm)";
+          sheet.style.setProperty("--card-w", layout.cardW + "mm");
+          sheet.style.setProperty("--card-h", layout.cardH + "mm");
           sheet.innerHTML = slice.map(cardHTML).join("");
 
-          container.appendChild(sheet);
+          const scaler = document.createElement("div");
+          scaler.className = "sheet-scaler";
+          scaler.appendChild(sheet);
+          container.appendChild(scaler);
         }
+      });
+
+      requestAnimationFrame(fitSheetsToPreview);
+      setTimeout(fitSheetsToPreview, 60);
+    }
+
+    function fitSheetsToPreview() {
+      const container = document.getElementById("sheetsContainer");
+      if (!container) return;
+      const scalers = container.querySelectorAll(".sheet-scaler");
+      if (!scalers.length) return;
+      const containerW = container.clientWidth;
+      if (!containerW) return;
+
+      const MM_TO_PX = 96 / 25.4;
+      const A4_W = 210 * MM_TO_PX;
+      const A4_H = 297 * MM_TO_PX;
+      const PAD = 16;
+      const scale = Math.min(1, (containerW - PAD) / A4_W);
+      const scaledW = A4_W * scale;
+      const scaledH = A4_H * scale;
+
+      scalers.forEach(function (scaler) {
+        const sheet = scaler.querySelector(".a4-sheet");
+        if (!sheet) return;
+        scaler.style.width = scaledW + "px";
+        scaler.style.height = scaledH + "px";
+        sheet.style.transform = "scale(" + scale + ")";
+        sheet.style.transformOrigin = "top left";
+        sheet.style.top = "0";
+        sheet.style.left = "0";
       });
     }
 
     /* =========================================================
-       11. EXPORT PDF + ANDROID SHARE
+       13. DIRECT PDF DOWNLOAD (jsPDF vector — crisp & clean)
        ========================================================= */
 
-    async function exportAndSharePDF() {
-      const element = document.getElementById("sheetsContainer");
+    let jsPdfLoaded = false;
 
-      if (!element.children.length) {
-        alert("No ID cards generated yet!");
-        return;
-      }
+    function ensureJsPdf() {
+      return new Promise(function (resolve) {
+        if (window.jspdf && window.jspdf.jsPDF) {
+          jsPdfLoaded = true;
+          resolve(true);
+          return;
+        }
+        if (jsPdfLoaded) { resolve(true); return; }
 
-      if (typeof window.html2pdf !== "function") {
-        alert(
-          "html2pdf library not loaded. Check your internet connection " +
-          "or bundle html2pdf.bundle.min.js locally in www/."
-        );
-        return;
+        const script = document.createElement("script");
+        script.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+        script.onload = function () {
+          jsPdfLoaded = !!(window.jspdf && window.jspdf.jsPDF);
+          resolve(jsPdfLoaded);
+        };
+        script.onerror = function () { resolve(false); };
+        document.head.appendChild(script);
+      });
+    }
+
+    function hexToRgb(hex) {
+      hex = String(hex || "#1e3a8a").replace("#", "");
+      if (hex.length === 3) hex = hex[0]+hex[0]+hex[1]+hex[1]+hex[2]+hex[2];
+      const n = parseInt(hex, 16);
+      if (isNaN(n)) return [30, 58, 138];
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+
+    function getImageFormat(dataUrl) {
+      if (!dataUrl) return "PNG";
+      if (dataUrl.indexOf("data:image/jpeg") === 0 || dataUrl.indexOf("data:image/jpg") === 0) return "JPEG";
+      if (dataUrl.indexOf("data:image/png") === 0) return "PNG";
+      if (dataUrl.indexOf("data:image/webp") === 0) return "WEBP";
+      return "PNG";
+    }
+
+    function getImageDims(dataUrl) {
+      return new Promise(function (resolve) {
+        if (!dataUrl) return resolve({ w: 1, h: 1 });
+        const img = new Image();
+        img.onload = function () { resolve({ w: img.naturalWidth || 1, h: img.naturalHeight || 1 }); };
+        img.onerror = function () { resolve({ w: 1, h: 1 }); };
+        img.src = dataUrl;
+      });
+    }
+
+    function fitBox(imgW, imgH, maxW, maxH) {
+      if (!imgW || !imgH) return { w: maxW, h: maxH };
+      const scale = Math.min(maxW / imgW, maxH / imgH);
+      return { w: imgW * scale, h: imgH * scale };
+    }
+
+    function fitText(pdf, text, maxWidth) {
+      text = String(text == null ? "" : text);
+      if (!text) return "";
+      if (maxWidth <= 0) return "";
+      if (pdf.getTextWidth(text) <= maxWidth) return text;
+      let t = text;
+      while (t.length > 1 && pdf.getTextWidth(t + "...") > maxWidth) {
+        t = t.slice(0, -1);
       }
+      return t + "...";
+    }
+
+    function showToast(msg) {
+      let toast = document.getElementById("appToast");
+      if (!toast) {
+        toast = document.createElement("div");
+        toast.id = "appToast";
+        toast.style.cssText =
+          "position:fixed; bottom:90px; left:50%; transform:translateX(-50%); " +
+          "background:#1e3a8a; color:#fff; padding:12px 20px; border-radius:10px; " +
+          "font-size:13px; font-weight:600; z-index:9999; box-shadow:0 4px 20px rgba(0,0,0,0.3); " +
+          "max-width:90%; text-align:center; opacity:0; transition:opacity 0.2s; pointer-events:none;";
+        document.body.appendChild(toast);
+      }
+      toast.textContent = msg;
+      toast.style.opacity = "1";
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(function () { toast.style.opacity = "0"; }, 2800);
+    }
+
+    async function downloadIdCardList(btn) {
+      const originalText = btn ? btn.textContent : "📥 Download ID Card List";
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ Generating PDF..."; }
+
+      try {
+        if (!db.students.length) {
+          alert("No students saved yet. Capture a student first.");
+          return;
+        }
+
+        const loaded = await ensureJsPdf();
+        if (!loaded) {
+          alert("PDF library could not be loaded. Check your internet connection and try again.");
+          return;
+        }
+
+        await generateAndSavePDF();
+      } catch (err) {
+        console.error("PDF generation failed:", err);
+        alert("Failed to generate PDF: " + (err && err.message ? err.message : err));
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = originalText; }
+      }
+    }
+
+    async function generateAndSavePDF() {
+      const layout = computeGridLayout();
+      const sorted = sortStudents(db.students);
+      const grouped = {};
+      sorted.forEach(function (stu) {
+        const key = (stu.cls || "NA") + "-" + (stu.sec || "A");
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push(stu);
+      });
+      const keys = Object.keys(grouped);
+
+      const filterSelect = document.getElementById("classFilter");
+      let selected = filterSelect.value || "ALL";
+      if (selected !== "ALL" && !grouped[selected]) selected = "ALL";
+      const keysToRender = selected === "ALL" ? keys : [selected];
+
+      // Preload all image dimensions in parallel
+      const imageDims = {};
+      const urls = new Set();
+      if (db.master.logo) urls.add(db.master.logo);
+      if (db.master.sign) urls.add(db.master.sign);
+      keysToRender.forEach(function (key) {
+        grouped[key].forEach(function (stu) {
+          if (stu.photo) urls.add(stu.photo);
+        });
+      });
+
+      await Promise.all(Array.from(urls).map(async function (url) {
+        imageDims[url] = await getImageDims(url);
+      }));
+
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+
+      let isFirstPage = true;
+      const PAD_L = 15, PAD_T = 12;
+      const CONTENT_W = 210 - PAD_L * 2;
+      const GAP_X = 10, GAP_Y = 8;
+
+      keysToRender.forEach(function (key) {
+        const list = grouped[key] || [];
+        for (let i = 0; i < list.length; i += layout.perPage) {
+          const slice = list.slice(i, i + layout.perPage);
+          if (!isFirstPage) pdf.addPage();
+          isFirstPage = false;
+
+          const gridW = layout.cols * layout.cardW + (layout.cols - 1) * GAP_X;
+          const startX = PAD_L + (CONTENT_W - gridW) / 2;
+
+          slice.forEach(function (stu, idx) {
+            const col = idx % layout.cols;
+            const row = Math.floor(idx / layout.cols);
+            const x = startX + col * (layout.cardW + GAP_X);
+            const y = PAD_T + row * (layout.cardH + GAP_Y);
+            drawCard(pdf, stu, x, y, layout.cardW, layout.cardH, imageDims);
+          });
+        }
+      });
 
       const fileName = "School_ID_Cards_" + Date.now() + ".pdf";
+      await savePdfFile(pdf, fileName);
+    }
 
-      const opt = {
-        margin: 0,
-        filename: fileName,
-        image: { type: "jpeg", quality: 0.96 },
-        html2canvas: {
-          scale: 2,
-          useCORS: true,
-          backgroundColor: "#ffffff"
-        },
-        jsPDF: {
-          unit: "mm",
-          format: "a4",
-          orientation: "portrait"
-        },
-        pagebreak: {
-          mode: ["css", "legacy"],
-          avoid: [".id-card"]
-        }
-      };
+    function drawCard(pdf, stu, x, y, w, h, imageDims) {
+      const m = db.master;
+      const rgb = hexToRgb(m.color || "#1e3a8a");
+      const R = rgb[0], G = rgb[1], B = rgb[2];
 
-      const cap = window.Capacitor;
-      const hasCapacitorFiles =
-        cap && cap.Plugins &&
-        cap.Plugins.Filesystem &&
-        cap.Plugins.Share;
+      // ---- Card background & border ----
+      pdf.setFillColor(255, 255, 255);
+      pdf.rect(x, y, w, h, "F");
+      pdf.setDrawColor(156, 163, 175);
+      pdf.setLineWidth(0.15);
+      pdf.rect(x, y, w, h, "S");
 
-      if (hasCapacitorFiles) {
+      // ---- Header ----
+      const headerH = 11;
+      pdf.setFillColor(R, G, B);
+      pdf.rect(x, y, w, headerH, "F");
+
+      const logoBox = 7;
+      const logoPad = 2;
+      let contentCenterX = x + w / 2;
+
+      if (m.logo && imageDims[m.logo]) {
+        const dims = imageDims[m.logo];
+        const fitted = fitBox(dims.w, dims.h, logoBox, logoBox);
+        const logoX = x + logoPad + (logoBox - fitted.w) / 2;
+        const logoY = y + (headerH - fitted.h) / 2;
         try {
-          const { Filesystem, Share } = cap.Plugins;
+          pdf.addImage(m.logo, getImageFormat(m.logo), logoX, logoY, fitted.w, fitted.h);
+        } catch (e) { console.warn("logo addImage failed:", e); }
+        const textStartX = x + logoPad + logoBox + 1.5;
+        const textEndX = x + w - logoPad;
+        contentCenterX = (textStartX + textEndX) / 2;
+      }
 
-          const dataUri = await window.html2pdf()
-            .set(opt)
-            .from(element)
-            .outputPdf("datauristring");
+      const textMaxW = m.logo ? (w - logoPad * 2 - logoBox - 1.5) : (w - 4);
 
-          const base64Data = String(dataUri).split(",")[1];
+      pdf.setTextColor(255, 255, 255);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(8.5);
+      pdf.text(fitText(pdf, m.name || "SCHOOL NAME", textMaxW), contentCenterX, y + 4.8, { align: "center" });
 
-          const DirectoryEnum = Filesystem.Directory || { Cache: "CACHE" };
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(6);
+      pdf.text(fitText(pdf, m.address || "", textMaxW), contentCenterX, y + 8.3, { align: "center" });
 
-          const saved = await Filesystem.writeFile({
-            path: fileName,
-            data: base64Data,
-            directory: DirectoryEnum.Cache,
-            recursive: true
-          });
+      // ---- Photo ----
+      const photoW = 20, photoH = 24;
+      const photoX = x + (w - photoW) / 2;
+      const photoY = y + headerH + 1.5;
 
-          const sharePayload = {
-            title: "School ID Cards A4 Print Sheet",
-            text: "Print-ready 5cm x 8cm School ID Cards (A4)"
-          };
+      pdf.setDrawColor(R, G, B);
+      pdf.setLineWidth(0.2);
+      pdf.rect(photoX, photoY, photoW, photoH, "S");
+
+      if (stu.photo && imageDims[stu.photo]) {
+        const dims = imageDims[stu.photo];
+        const fitted = fitBox(dims.w, dims.h, photoW - 0.4, photoH - 0.4);
+        const imgX = photoX + (photoW - fitted.w) / 2;
+        const imgY = photoY + (photoH - fitted.h) / 2;
+        try {
+          pdf.addImage(stu.photo, getImageFormat(stu.photo), imgX, imgY, fitted.w, fitted.h);
+        } catch (e) { console.warn("photo addImage failed:", e); }
+      }
+
+      // ---- Body ----
+      let curY = photoY + photoH + 1;
+
+      pdf.setTextColor(R, G, B);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(9);
+      pdf.text(fitText(pdf, stu.name || "", w - 6), x + w / 2, curY + 2.8, { align: "center" });
+      curY += 4.5;
+
+      pdf.setTextColor(17, 24, 39);
+      pdf.setFontSize(7.8);
+      pdf.setFont("helvetica", "bold");
+      const clsLabel = "Class:";
+      const secLabel = "Sec:";
+      pdf.text(clsLabel, x + 3, curY + 2);
+      let tx = x + 3 + pdf.getTextWidth(clsLabel) + 0.8;
+      pdf.setFont("helvetica", "normal");
+      const clsValText = fitText(pdf, stu.cls || "", 10);
+      pdf.text(clsValText, tx, curY + 2);
+      tx += pdf.getTextWidth(clsValText) + 2.5;
+      pdf.setFont("helvetica", "bold");
+      pdf.text("|", tx, curY + 2);
+      tx += pdf.getTextWidth("|") + 2;
+      pdf.text(secLabel, tx, curY + 2);
+      tx += pdf.getTextWidth(secLabel) + 0.8;
+      pdf.setFont("helvetica", "normal");
+      pdf.text((stu.sec || "").slice(0, 1), tx, curY + 2);
+      curY += 3.3;
+
+      // Footer position
+      const footerH = 10;
+      const footerY = y + h - footerH;
+
+      // Custom rows + session
+      const globalSet = new Set(db.customFields);
+      const extras = stu.extras || {};
+      const customRows = [];
+      db.customFields.forEach(function (label) {
+        const v = (extras[label] && String(extras[label]).trim()) ? extras[label] : "-";
+        customRows.push({ label: label, val: v });
+      });
+      Object.keys(extras).forEach(function (label) {
+        if (globalSet.has(label)) return;
+        const v = (extras[label] && String(extras[label]).trim()) ? extras[label] : "-";
+        customRows.push({ label: label, val: v });
+      });
+
+      const rowH = 2.6;
+      const availH = footerY - curY - 0.5;
+      const maxRowsTotal = Math.floor(availH / rowH);
+      const customCount = Math.max(0, maxRowsTotal - 1);
+
+      pdf.setFontSize(7.2);
+      customRows.slice(0, customCount).forEach(function (row) {
+        pdf.setTextColor(17, 24, 39);
+        pdf.setFont("helvetica", "bold");
+        const lbl = row.label + ":";
+        pdf.text(lbl, x + 3, curY + 1.8);
+        const lblW = pdf.getTextWidth(lbl);
+        pdf.setFont("helvetica", "normal");
+        const availW = w - 6 - lblW - 0.8;
+        pdf.text(fitText(pdf, row.val, availW), x + 3 + lblW + 0.8, curY + 1.8);
+        curY += rowH;
+      });
+
+      if (curY + rowH <= footerY) {
+        pdf.setTextColor(17, 24, 39);
+        pdf.setFont("helvetica", "bold");
+        pdf.text("Session:", x + 3, curY + 1.8);
+        const sessW = pdf.getTextWidth("Session:");
+        pdf.setFont("helvetica", "normal");
+        pdf.text(fitText(pdf, m.session || "", w - 6 - sessW - 0.8), x + 3 + sessW + 0.8, curY + 1.8);
+      }
+
+      // ---- Footer ----
+      pdf.setDrawColor(229, 231, 235);
+      pdf.setLineWidth(0.15);
+      pdf.line(x, footerY, x + w, footerY);
+
+      pdf.setTextColor(17, 24, 39);
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(6.5);
+      pdf.text("ID: " + String(stu.id).slice(-4), x + 3, y + h - 2);
+
+      if (m.sign && imageDims[m.sign]) {
+        const signBoxW = 15, signBoxH = 4.2;
+        const dims = imageDims[m.sign];
+        const fitted = fitBox(dims.w, dims.h, signBoxW, signBoxH);
+        const signX = x + w - 3 - fitted.w;
+        const signY = footerY + 0.5;
+        try {
+          pdf.addImage(m.sign, getImageFormat(m.sign), signX, signY, fitted.w, fitted.h);
+        } catch (e) { console.warn("sign addImage failed:", e); }
+      }
+
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(6.5);
+      pdf.text(fitText(pdf, m.principal || "Principal", w / 2 - 3), x + w - 3, y + h - 4, { align: "right" });
+      pdf.setFont("helvetica", "normal");
+      pdf.text("Principal", x + w - 3, y + h - 2, { align: "right" });
+    }
+
+    async function savePdfFile(pdf, fileName) {
+      const cap = window.Capacitor;
+
+      // Capacitor path: write to Documents (direct save, no dialog)
+      if (cap && cap.Plugins && cap.Plugins.Filesystem) {
+        try {
+          const { Filesystem } = cap.Plugins;
+          const pdfBase64 = pdf.output("datauristring").split(",")[1];
 
           try {
-            await Share.share(Object.assign({}, sharePayload, {
-              files: [saved.uri]
-            }));
-          } catch (shareErr) {
-            await Share.share(Object.assign({}, sharePayload, {
-              url: saved.uri
-            }));
+            await Filesystem.writeFile({
+              path: fileName,
+              data: pdfBase64,
+              directory: "DOCUMENTS",
+              recursive: true
+            });
+            showToast("✅ Saved to Documents/" + fileName);
+            return;
+          } catch (docErr) {
+            console.warn("Documents save failed:", docErr);
           }
 
-          return;
+          // Fallback: Cache + Share
+          if (cap.Plugins.Share) {
+            try {
+              const saved = await Filesystem.writeFile({
+                path: fileName,
+                data: pdfBase64,
+                directory: "CACHE",
+                recursive: true
+              });
+              await cap.Plugins.Share.share({
+                title: "School ID Cards PDF",
+                text: "Your PDF is ready",
+                url: saved.uri
+              });
+              return;
+            } catch (shareErr) {
+              console.warn("Share flow failed:", shareErr);
+            }
+          }
         } catch (err) {
-          console.warn("Native share failed, falling back to browser download.", err);
+          console.warn("Capacitor save failed, falling back to browser download.", err);
         }
       }
 
-      // Browser fallback: download the PDF directly.
-      window.html2pdf().set(opt).from(element).save();
+      // Browser download fallback (direct — no dialog)
+      pdf.save(fileName);
+      showToast("✅ PDF downloaded: " + fileName);
     }
 
     /* =========================================================
-       12. CLEAR ALL
+       14. CLEAR ALL
        ========================================================= */
 
     function clearAllStudents() {
       if (!confirm("Delete all saved student records?")) return;
-
       db.students = [];
       persistDB();
       renderA4Sheets();
     }
 
     /* =========================================================
-       13. INIT
+       15. INIT
        ========================================================= */
 
     function init() {
@@ -1317,9 +2146,15 @@
       renderCustomFieldControls();
       persistDB();
       startCamera();
+      ensureMicPermission();
 
       window.addEventListener("pagehide", stopCamera);
       window.addEventListener("beforeunload", stopCamera);
+      window.addEventListener("resize", function () {
+        if (document.getElementById("tab-sheets").classList.contains("active")) {
+          fitSheetsToPreview();
+        }
+      });
     }
 
     if (document.readyState === "loading") {
