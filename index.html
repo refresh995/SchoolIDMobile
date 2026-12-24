@@ -241,6 +241,10 @@
 
     .btn-danger { background: #dc2626; }
 
+    .btn-danger-extreme {
+      background: #7f1d1d;
+    }
+
     .row-3 {
       display: grid;
       grid-template-columns: 2fr 1fr 1fr;
@@ -618,7 +622,7 @@
       <div class="group-heading" style="margin-top:0;">School Information</div>
 
       <label for="schName">School Name (Same for all cards)</label>
-      <input type="text" id="schName" placeholder="City Montessori School" oninput="saveMaster()" />
+      <input type="text" id="schName" placeholder="School Name" oninput="saveMaster()" />
 
       <label for="schAddress">Address / Tagline</label>
       <input type="text" id="schAddress" placeholder="Lucknow, Uttar Pradesh" oninput="saveMaster()" />
@@ -723,6 +727,16 @@
       <button class="btn-secondary btn-danger" onclick="clearAllStudents()">
         🗑️ Clear All Students
       </button>
+
+      <button class="btn-secondary btn-danger-extreme" onclick="deleteAllData(this)">
+        🚨 Delete All Data
+      </button>
+
+      <p style="margin:10px 0 0; font-size:11px; color:#7f1d1d; line-height:1.4;">
+        ⚠️ <strong>Delete All Data</strong> removes <em>everything</em> — school info,
+        custom labels, all students, photos, logo &amp; signature — and restarts the app
+        to a completely fresh state. This cannot be undone.
+      </p>
     </div>
 
     <div class="preview-scaler" id="sheetsContainer"></div>
@@ -793,6 +807,8 @@
     let lastSnap = "";
     let cameraStream = null;
     let isCounting = false;
+    let captureTimer = null;
+    let currentRecognition = null;
     let micPermissionPromise = null;
 
     function persistDB() {
@@ -1130,11 +1146,12 @@
       countEl.textContent = sec;
       statusEl.textContent = "Hold steady...";
 
-      const timer = setInterval(function () {
+      captureTimer = setInterval(function () {
         sec -= 1;
         if (sec > 0) { countEl.textContent = sec; return; }
 
-        clearInterval(timer);
+        clearInterval(captureTimer);
+        captureTimer = null;
         countEl.textContent = "";
         isCounting = false;
 
@@ -1193,12 +1210,14 @@
       }
 
       const rec = new SpeechRec();
+      currentRecognition = rec;
       rec.lang = "en-IN";
       rec.continuous = false;
       rec.interimResults = false;
       rec.maxAlternatives = 1;
 
       rec.onresult = function (event) {
+        currentRecognition = null;
         const spoken = event.results[0][0].transcript || "";
         statusEl.textContent = 'Heard: "' + spoken + '"';
 
@@ -1231,12 +1250,20 @@
       };
 
       rec.onerror = function (event) {
+        currentRecognition = null;
         statusEl.textContent =
           "Voice unclear (" + event.error + ") — edit fields below and tap Save Card.";
       };
 
+      rec.onend = function () {
+        currentRecognition = null;
+      };
+
       try { rec.start(); }
-      catch (err) { statusEl.textContent = "Microphone busy. Edit the fields below and tap Save Card."; }
+      catch (err) {
+        currentRecognition = null;
+        statusEl.textContent = "Microphone busy. Edit the fields below and tap Save Card.";
+      }
     }
 
     function parseStudentSpeech(text) {
@@ -2127,18 +2154,72 @@
     }
 
     /* =========================================================
-       14. CLEAR ALL
+       14. CLEAR ALL STUDENTS (keeps school info, labels, logo/sign)
        ========================================================= */
 
     function clearAllStudents() {
-      if (!confirm("Delete all saved student records?")) return;
+      if (!confirm("Delete all saved student records?\n\nSchool info, custom labels, logo & signature will be kept.")) return;
       db.students = [];
       persistDB();
       renderA4Sheets();
     }
 
     /* =========================================================
-       15. INIT
+       15. DELETE ALL DATA (full reset — wipes everything)
+       ========================================================= */
+
+    function deleteAllData(btn) {
+      if (!confirm(
+        "⚠️ DELETE ALL DATA\n\n" +
+        "This will permanently erase:\n" +
+        "• School information (name, address, session, principal)\n" +
+        "• Card setup (color, size, logo, signature)\n" +
+        "• Custom card labels\n" +
+        "• All student records & photos\n\n" +
+        "The app will restart to a completely fresh state.\n\n" +
+        "This CANNOT be undone."
+      )) return;
+
+      if (!confirm(
+        "Are you absolutely sure?\n\n" +
+        "Everything will be wiped — there is no way to recover the data."
+      )) return;
+
+      const originalText = btn ? btn.textContent : "🚨 Delete All Data";
+
+      try {
+        if (btn) { btn.disabled = true; btn.textContent = "⏳ Deleting..."; }
+
+        // Stop any in-flight operations so they cannot re-save data.
+        if (captureTimer) { clearInterval(captureTimer); captureTimer = null; }
+        isCounting = false;
+        if (currentRecognition) {
+          try { currentRecognition.abort(); } catch (e) {}
+          currentRecognition = null;
+        }
+        stopCamera();
+
+        // Wipe all browser storage for this origin.
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+        try { localStorage.clear(); } catch (e) {}
+        try { sessionStorage.clear(); } catch (e) {}
+
+        showToast("🗑️ All data deleted. Restarting app...");
+
+        // Reload to a completely fresh state (same as a fresh install).
+        setTimeout(function () {
+          window.location.reload();
+        }, 900);
+
+      } catch (err) {
+        console.error("Delete all data failed:", err);
+        alert("Failed to delete all data: " + (err && err.message ? err.message : err));
+        if (btn) { btn.disabled = false; btn.textContent = originalText; }
+      }
+    }
+
+    /* =========================================================
+       16. INIT
        ========================================================= */
 
     function init() {
