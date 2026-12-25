@@ -207,6 +207,34 @@
       pointer-events: none;
     }
 
+    /* NEW: captured snapshot overlay shown in the camera box */
+    .snap-preview {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      background: #000;
+      z-index: 2;
+    }
+
+    /* NEW: subtle "Captured" badge when the snapshot is visible */
+    .snap-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      z-index: 3;
+      background: rgba(22, 163, 74, 0.92);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      pointer-events: none;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+
     /* ---------- Buttons ---------- */
     .btn-primary {
       width: 100%;
@@ -578,6 +606,9 @@
         <video id="camVideo" autoplay playsinline muted></video>
         <div class="face-guide"></div>
         <div class="countdown" id="countText"></div>
+        <!-- NEW: captured photo preview overlay -->
+        <img id="snapPreview" class="snap-preview" alt="Captured" style="display:none;" />
+        <div id="snapBadge" class="snap-badge" style="display:none;">✓ Captured</div>
       </div>
 
       <div id="statusMsg"
@@ -866,6 +897,28 @@
     }
 
     /* =========================================================
+       2b. SNAPSHOT PREVIEW (new)
+       ========================================================= */
+
+    function showSnapPreview(dataUrl) {
+      const img = document.getElementById("snapPreview");
+      const badge = document.getElementById("snapBadge");
+      if (!img) return;
+      img.src = dataUrl;
+      img.style.display = "block";
+      if (badge) badge.style.display = "block";
+    }
+
+    function hideSnapPreview() {
+      const img = document.getElementById("snapPreview");
+      const badge = document.getElementById("snapBadge");
+      if (!img) return;
+      img.style.display = "none";
+      img.removeAttribute("src");
+      if (badge) badge.style.display = "none";
+    }
+
+    /* =========================================================
        3. MIC PERMISSION (prompts only once)
        ========================================================= */
 
@@ -1141,6 +1194,10 @@
 
       ensureMicPermission();
 
+      // If a previous snapshot was being shown, hide it so we can see the live
+      // video while the countdown runs (retake mode).
+      hideSnapPreview();
+
       isCounting = true;
       let sec = 2;
       countEl.textContent = sec;
@@ -1185,8 +1242,12 @@
       canvas.getContext("2d").drawImage(video, sx, sy, sw, sh, 0, 0, OUT_W, OUT_H);
 
       lastSnap = canvas.toDataURL("image/jpeg", 0.88);
+
+      // NEW: show the captured photo in the camera box.
+      showSnapPreview(lastSnap);
+
       document.getElementById("statusMsg").textContent =
-        "📸 Photo snapped! Listening for Name, Class, Sec, Father/Mother...";
+        "📸 Photo captured! Tap Snap again to retake, or speak details.";
       return true;
     }
 
@@ -1344,6 +1405,10 @@
       document.getElementById("stuClass").value = "";
       document.getElementById("stuSec").value = "";
       lastSnap = "";
+
+      // NEW: hide the captured preview so the live camera shows again for
+      // the next student.
+      hideSnapPreview();
 
       document.getElementById("statusMsg").textContent =
         "✅ Saved " + name + " (Class " + cls + "-" + sec + "). Ready for the next student!";
