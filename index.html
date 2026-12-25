@@ -6,9 +6,6 @@
   <meta name="color-scheme" content="light" />
   <title>School ID Express</title>
 
-  <!-- jsPDF is loaded lazily by ensureJsPdf() when the user clicks
-       "Download ID Card List" — no need to bundle it upfront. -->
-
   <style>
     * {
       box-sizing: border-box;
@@ -207,7 +204,6 @@
       pointer-events: none;
     }
 
-    /* NEW: captured snapshot overlay shown in the camera box */
     .snap-preview {
       position: absolute;
       inset: 0;
@@ -219,7 +215,6 @@
       z-index: 2;
     }
 
-    /* NEW: subtle "Captured" badge when the snapshot is visible */
     .snap-badge {
       position: absolute;
       top: 8px;
@@ -546,7 +541,7 @@
       border-radius: 10px;
     }
 
-    /* ---------- Print fallback (if user still Ctrl+P) ---------- */
+    /* ---------- Print fallback ---------- */
     @media print {
       body { background: #fff; padding: 0; margin: 0; }
       .topbar, .tabs, #tab-school, #tab-capture, #tab-edits, .no-print {
@@ -606,18 +601,21 @@
         <video id="camVideo" autoplay playsinline muted></video>
         <div class="face-guide"></div>
         <div class="countdown" id="countText"></div>
-        <!-- NEW: captured photo preview overlay -->
         <img id="snapPreview" class="snap-preview" alt="Captured" style="display:none;" />
         <div id="snapBadge" class="snap-badge" style="display:none;">✓ Captured</div>
       </div>
 
       <div id="statusMsg"
            style="margin-top:8px; font-size:13px; color:#1e3a8a; font-weight:600;">
-        Tap button → 2 sec snap → Speak Name, Class, Section &amp; Custom Fields
+        Tap 📸 Snap → 2s → photo captured → speak Name, Class, Section &amp; Custom Fields
       </div>
 
       <button class="btn-primary" onclick="runAutoCapture()">
         📸 Snap (2s) + Speak Details
+      </button>
+
+      <button class="btn-secondary" onclick="startVoiceInput()">
+        🎤 Speak Details (Retry)
       </button>
     </div>
 
@@ -648,7 +646,6 @@
 
   <!-- ================= TAB 2: SCHOOL SETUP ================= -->
   <div id="tab-school" class="section">
-    <!-- Block 1 -->
     <div class="card">
       <div class="group-heading" style="margin-top:0;">School Information</div>
 
@@ -665,7 +662,6 @@
       <input type="text" id="schPrincipal" placeholder="Dr. A. K. Singh" oninput="saveMaster()" />
     </div>
 
-    <!-- Block 2 -->
     <div class="card">
       <div class="group-heading" style="margin-top:0;">Card Setup</div>
 
@@ -707,7 +703,6 @@
       </div>
     </div>
 
-    <!-- Block 3 -->
     <div class="card">
       <div class="group-heading" style="margin-top:0;">Student Card Labels (Applies to All Students)</div>
 
@@ -840,7 +835,6 @@
     let isCounting = false;
     let captureTimer = null;
     let currentRecognition = null;
-    let micPermissionPromise = null;
 
     function persistDB() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
@@ -897,7 +891,7 @@
     }
 
     /* =========================================================
-       2b. SNAPSHOT PREVIEW (new)
+       2b. SNAPSHOT PREVIEW
        ========================================================= */
 
     function showSnapPreview(dataUrl) {
@@ -919,28 +913,7 @@
     }
 
     /* =========================================================
-       3. MIC PERMISSION (prompts only once)
-       ========================================================= */
-
-    function ensureMicPermission() {
-      if (micPermissionPromise) return micPermissionPromise;
-      micPermissionPromise = (async function () {
-        try {
-          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          stream.getTracks().forEach(function (t) { t.stop(); });
-          return true;
-        } catch (err) {
-          console.warn("Mic permission failed:", err);
-          micPermissionPromise = null;
-          return false;
-        }
-      })();
-      return micPermissionPromise;
-    }
-
-    /* =========================================================
-       4. TABS
+       3. TABS
        ========================================================= */
 
     function switchTab(name, btn) {
@@ -961,7 +934,7 @@
     }
 
     /* =========================================================
-       5. SCHOOL MASTER
+       4. SCHOOL MASTER
        ========================================================= */
 
     function saveMaster() {
@@ -1059,7 +1032,7 @@
     }
 
     /* =========================================================
-       6. CUSTOM FIELDS (global)
+       5. CUSTOM FIELDS (global)
        ========================================================= */
 
     function renderCustomFieldControls() {
@@ -1142,7 +1115,7 @@
     }
 
     /* =========================================================
-       7. CAMERA
+       6. CAMERA
        ========================================================= */
 
     async function startCamera() {
@@ -1184,7 +1157,7 @@
     }
 
     /* =========================================================
-       8. CAPTURE
+       7. CAPTURE
        ========================================================= */
 
     function runAutoCapture() {
@@ -1192,20 +1165,19 @@
       const countEl = document.getElementById("countText");
       const statusEl = document.getElementById("statusMsg");
 
-      ensureMicPermission();
-
-      // If a previous snapshot was being shown, hide it so we can see the live
-      // video while the countdown runs (retake mode).
       hideSnapPreview();
-
       isCounting = true;
       let sec = 2;
       countEl.textContent = sec;
-      statusEl.textContent = "Hold steady...";
+      statusEl.textContent = "Hold steady... photo in " + sec + "s";
 
       captureTimer = setInterval(function () {
         sec -= 1;
-        if (sec > 0) { countEl.textContent = sec; return; }
+        if (sec > 0) {
+          countEl.textContent = sec;
+          statusEl.textContent = "Hold steady... photo in " + sec + "s";
+          return;
+        }
 
         clearInterval(captureTimer);
         captureTimer = null;
@@ -1242,111 +1214,240 @@
       canvas.getContext("2d").drawImage(video, sx, sy, sw, sh, 0, 0, OUT_W, OUT_H);
 
       lastSnap = canvas.toDataURL("image/jpeg", 0.88);
-
-      // NEW: show the captured photo in the camera box.
       showSnapPreview(lastSnap);
 
       document.getElementById("statusMsg").textContent =
-        "📸 Photo captured! Tap Snap again to retake, or speak details.";
+        "📸 Photo captured! Speak your details now, or tap 🎤 Speak.";
       return true;
     }
 
     /* =========================================================
-       9. VOICE
+       8. VOICE INPUT  (robust version)
        ========================================================= */
 
-    async function startVoiceInput() {
+    function startVoiceInput() {
       const statusEl = document.getElementById("statusMsg");
-      const ok = await ensureMicPermission();
-      if (!ok) {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+      if (!SpeechRec) {
         statusEl.textContent =
-          "Microphone permission required. Enable it in Android Settings, then try again.";
+          "⚠️ Voice input is not supported in this browser or app. " +
+          "Please type the details below and tap Save Card.";
         return;
       }
 
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRec) {
-        statusEl.textContent = "Photo saved! Fill details below.";
-        return;
+      // Abort any previous recognition so we can start fresh.
+      if (currentRecognition) {
+        try { currentRecognition.abort(); } catch (e) {}
+        currentRecognition = null;
       }
 
       const rec = new SpeechRec();
       currentRecognition = rec;
+
+      // Prefer Indian English when available, else fall back to device language.
       rec.lang = "en-IN";
-      rec.continuous = false;
-      rec.interimResults = false;
+      rec.continuous = true;
+      rec.interimResults = true;
       rec.maxAlternatives = 1;
 
-      rec.onresult = function (event) {
+      let finalTranscript = "";
+      let interimTranscript = "";
+      let finalized = false;
+      let silenceTimer = null;
+      let maxTimer = null;
+
+      function finalize(skipStop) {
+        if (finalized) return;
+        finalized = true;
+        if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+        if (maxTimer) { clearTimeout(maxTimer); maxTimer = null; }
+        if (!skipStop) {
+          try { rec.stop(); } catch (e) {}
+        }
         currentRecognition = null;
-        const spoken = event.results[0][0].transcript || "";
-        statusEl.textContent = 'Heard: "' + spoken + '"';
-
-        const parsed = parseStudentSpeech(spoken);
-        document.getElementById("stuName").value = parsed.name;
-        document.getElementById("stuClass").value = parsed.cls;
-
-        const secInput = document.getElementById("stuSec");
-        const secVal = (parsed.sec || "").replace(/[^a-zA-Z]/g, "").slice(0, 1).toUpperCase();
-        secInput.value = secVal;
-
-        document.querySelectorAll(".custom-stu-input").forEach(function (inp) {
-          const labelEl = inp.previousElementSibling;
-          const fieldLabel = labelEl ? labelEl.textContent : "";
-          if (fieldLabel && parsed.extras[fieldLabel]) {
-            inp.value = parsed.extras[fieldLabel];
-          }
-        });
-
-        const hasBlankCustom = Array.from(
-          document.querySelectorAll(".custom-stu-input")
-        ).some(function (i) { return !i.value.trim(); });
-
-        if (parsed.name && parsed.cls && !hasBlankCustom) {
-          manualSaveStudent();
+        const text = (finalTranscript + " " + interimTranscript)
+          .replace(/\s+/g, " ").trim();
+        if (text) {
+          applySpokenText(text);
         } else {
           statusEl.textContent =
-            'Heard: "' + spoken + '" — verify fields below and tap Save Card.';
+            "🤷 Didn't hear anything. Tap 🎤 Speak Details (Retry) or type below.";
         }
+      }
+
+      function resetSilenceTimer() {
+        if (silenceTimer) clearTimeout(silenceTimer);
+        silenceTimer = setTimeout(function () { finalize(false); }, 2400);
+      }
+
+      rec.onstart = function () {
+        statusEl.textContent =
+          "🎤 Listening... say: name, class, section (and any custom fields).";
+        resetSilenceTimer();
+      };
+
+      rec.onaudiostart = function () {
+        // Fires as soon as audio capture begins.
+        resetSilenceTimer();
+      };
+
+      rec.onspeechstart = function () {
+        statusEl.textContent = "🎤 Hearing you...";
+        resetSilenceTimer();
+      };
+
+      rec.onresult = function (event) {
+        interimTranscript = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const r = event.results[i];
+          const t = (r[0] && r[0].transcript) ? r[0].transcript : "";
+          if (r.isFinal) {
+            finalTranscript += t + " ";
+          } else {
+            interimTranscript += t;
+          }
+        }
+        const combined = (finalTranscript + " " + interimTranscript)
+          .replace(/\s+/g, " ").trim();
+        if (combined) {
+          statusEl.textContent = '🎤 Heard: "' + combined + '"';
+        }
+        resetSilenceTimer();
       };
 
       rec.onerror = function (event) {
+        if (finalized) return;
+        finalized = true;
+        if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+        if (maxTimer) { clearTimeout(maxTimer); maxTimer = null; }
         currentRecognition = null;
-        statusEl.textContent =
-          "Voice unclear (" + event.error + ") — edit fields below and tap Save Card.";
+
+        const err = (event && event.error) || "unknown";
+        if (err === "not-allowed" || err === "service-not-allowed") {
+          statusEl.textContent =
+            "🚫 Microphone permission denied. Allow mic access for this app/site, " +
+            "then tap 🎤 Speak Details (Retry).";
+        } else if (err === "no-speech") {
+          statusEl.textContent =
+            "🤷 No speech detected. Tap 🎤 Speak Details (Retry) or type below.";
+        } else if (err === "network") {
+          statusEl.textContent =
+            "📡 Network error during speech recognition. Check your connection and tap 🎤 Speak again.";
+        } else if (err === "audio-capture") {
+          statusEl.textContent =
+            "🎤 Microphone unavailable. Close other apps using the mic and tap 🎤 Speak again.";
+        } else if (err === "aborted") {
+          // User aborted — ignore quietly.
+        } else {
+          statusEl.textContent =
+            "⚠️ Voice error: " + err + ". Please type the details below.";
+        }
       };
 
       rec.onend = function () {
+        if (finalized) return;
+        if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+        if (maxTimer) { clearTimeout(maxTimer); maxTimer = null; }
+        finalized = true;
         currentRecognition = null;
+        const text = (finalTranscript + " " + interimTranscript)
+          .replace(/\s+/g, " ").trim();
+        if (text) {
+          applySpokenText(text);
+        } else {
+          statusEl.textContent =
+            "🤷 Didn't catch that. Tap 🎤 Speak Details (Retry) or type below.";
+        }
       };
 
-      try { rec.start(); }
-      catch (err) {
+      try {
+        rec.start();
+        // Safety net: never listen for more than 15 seconds.
+        maxTimer = setTimeout(function () { finalize(false); }, 15000);
+      } catch (err) {
+        finalized = true;
+        if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+        if (maxTimer) { clearTimeout(maxTimer); maxTimer = null; }
         currentRecognition = null;
-        statusEl.textContent = "Microphone busy. Edit the fields below and tap Save Card.";
+        console.warn("rec.start() failed:", err);
+        statusEl.textContent =
+          (err && err.name === "InvalidStateError")
+            ? "🎤 Microphone is busy. Wait a moment and tap 🎤 Speak Details (Retry)."
+            : "🎤 Could not start the microphone. Tap 🎤 Speak Details (Retry) or type below.";
       }
+    }
+
+    /* ---------- Apply spoken transcript to the form ---------- */
+
+    function applySpokenText(text) {
+      const statusEl = document.getElementById("statusMsg");
+      const parsed = parseStudentSpeech(text);
+
+      document.getElementById("stuName").value = parsed.name;
+      document.getElementById("stuClass").value = parsed.cls;
+
+      const secInput = document.getElementById("stuSec");
+      const secVal = (parsed.sec || "")
+        .replace(/[^a-zA-Z]/g, "").slice(0, 1).toUpperCase();
+      secInput.value = secVal;
+
+      document.querySelectorAll(".custom-stu-input").forEach(function (inp) {
+        const labelEl = inp.previousElementSibling;
+        const fieldLabel = labelEl ? labelEl.textContent : "";
+        if (fieldLabel && parsed.extras[fieldLabel]) {
+          inp.value = parsed.extras[fieldLabel];
+        }
+      });
+
+      if (parsed.name && parsed.cls) {
+        if (lastSnap) {
+          statusEl.textContent = '✅ Heard: "' + text + '" — saving...';
+          manualSaveStudent();
+        } else {
+          statusEl.textContent =
+            'Heard: "' + text + '" — now capture a photo and tap Save Card.';
+        }
+      } else {
+        statusEl.textContent =
+          'Heard: "' + text + '" — check the fields and tap Save Card.';
+      }
+    }
+
+    /* ---------- Robust speech parser ---------- */
+
+    const NUM_WORDS = {
+      "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4",
+      "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9",
+      "ten": "10", "eleven": "11", "twelve": "12"
+    };
+
+    function normalizeClassValue(raw) {
+      const s = String(raw || "").trim().toLowerCase();
+      if (NUM_WORDS[s]) return NUM_WORDS[s];
+      return String(raw || "").toUpperCase();
     }
 
     function parseStudentSpeech(text) {
       const clean = String(text || "").replace(/\s+/g, " ").trim();
 
       const baseWords = db.customFields.map(labelBaseWord).filter(Boolean);
-      const allStopWords = Array.from(new Set(
-        ["class", "grade", "standard", "section", "sec",
+      const stopWords = Array.from(new Set(
+        ["class", "grade", "standard", "std", "section", "sec",
          "father", "mother", "mobile", "phone", "roll"].concat(baseWords)
       ));
-      const stopPattern = allStopWords.map(escapeRegex).join("|");
+      const stopPattern = stopWords.map(escapeRegex).join("|");
+      const kwRegex = new RegExp("\\b(?:" + stopPattern + ")\\b", "i");
 
-      const keywordRegex = new RegExp("\\b(?:" + stopPattern + ")\\b", "i");
-      const firstKw = clean.match(keywordRegex);
-      let name = firstKw
-        ? clean.slice(0, firstKw.index).replace(/[,.;:\-]+$/g, "").trim()
-        : clean;
-      name = name.replace(/\s+/g, " ").trim().replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+      // ---- Class ----
+      const clsMatch = clean.match(/\b(?:class|grade|standard|std)\s+([a-z0-9]+)/i);
+      const cls = clsMatch ? normalizeClassValue(clsMatch[1]) : "";
 
-      const clsMatch = clean.match(/\b(?:class|grade|standard|std)\s*([a-z0-9]+)/i);
-      const secMatch = clean.match(/\b(?:section|sec)\s*([a-z0-9]+)/i);
+      // ---- Section ----
+      const secMatch = clean.match(/\b(?:section|sec)\s+([a-z0-9]+)/i);
+      const sec = secMatch ? secMatch[1].toUpperCase() : "A";
 
+      // ---- Custom fields ----
       const extras = {};
       db.customFields.forEach(function (label) {
         const baseWord = labelBaseWord(label);
@@ -1358,20 +1459,34 @@
         );
         const m = clean.match(pattern);
         if (m && m[1]) {
-          extras[label] = m[1].trim().replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+          extras[label] = m[1].trim().replace(/\b\w/g, function (c) {
+            return c.toUpperCase();
+          });
         }
       });
 
-      return {
-        name: name,
-        cls: clsMatch ? clsMatch[1].toUpperCase() : "",
-        sec: secMatch ? secMatch[1].toUpperCase() : "A",
-        extras: extras
-      };
+      // ---- Name ----
+      const firstKw = clean.match(kwRegex);
+      let name = firstKw ? clean.slice(0, firstKw.index) : clean;
+
+      name = name.replace(/^[,.;:\-]+/, "").replace(/[,.;:\-]+$/, "").trim();
+
+      // Strip filler words like "student", "name", "is" at the start.
+      for (let i = 0; i < 6; i++) {
+        const before = name;
+        name = name.replace(/^(?:student|name|is|of|the|my)\b[\s,.:-]*/i, "").trim();
+        if (name === before) break;
+      }
+
+      name = name.replace(/\s+/g, " ").trim().replace(/\b\w/g, function (c) {
+        return c.toUpperCase();
+      });
+
+      return { name: name, cls: cls, sec: sec, extras: extras };
     }
 
     /* =========================================================
-       10. SAVE STUDENT
+       9. SAVE STUDENT
        ========================================================= */
 
     function manualSaveStudent() {
@@ -1406,8 +1521,6 @@
       document.getElementById("stuSec").value = "";
       lastSnap = "";
 
-      // NEW: hide the captured preview so the live camera shows again for
-      // the next student.
       hideSnapPreview();
 
       document.getElementById("statusMsg").textContent =
@@ -1415,7 +1528,7 @@
     }
 
     /* =========================================================
-       11. FINAL EDITS
+       10. FINAL EDITS
        ========================================================= */
 
     function renderEditList() {
@@ -1677,7 +1790,7 @@
     }
 
     /* =========================================================
-       12. A4 PREVIEW (on-screen)
+       11. A4 PREVIEW (on-screen)
        ========================================================= */
 
     function cardHTML(student) {
@@ -1727,11 +1840,11 @@
     }
 
     function computeGridLayout() {
-      const cardW = clampNum(db.master.cardW, 2, 10, 5) * 10; // cm -> mm
+      const cardW = clampNum(db.master.cardW, 2, 10, 5) * 10;
       const cardH = clampNum(db.master.cardH, 3, 12, 8) * 10;
 
-      const CONTENT_W = 210 - 15 * 2; // 180mm
-      const CONTENT_H = 297 - 12 * 2; // 273mm
+      const CONTENT_W = 210 - 15 * 2;
+      const CONTENT_H = 297 - 12 * 2;
       const GAP_X = 10, GAP_Y = 8;
 
       const cols = Math.max(1, Math.floor((CONTENT_W + GAP_X) / (cardW + GAP_X)));
@@ -1826,7 +1939,7 @@
     }
 
     /* =========================================================
-       13. DIRECT PDF DOWNLOAD (jsPDF vector — crisp & clean)
+       12. DIRECT PDF DOWNLOAD
        ========================================================= */
 
     let jsPdfLoaded = false;
@@ -1954,7 +2067,6 @@
       if (selected !== "ALL" && !grouped[selected]) selected = "ALL";
       const keysToRender = selected === "ALL" ? keys : [selected];
 
-      // Preload all image dimensions in parallel
       const imageDims = {};
       const urls = new Set();
       if (db.master.logo) urls.add(db.master.logo);
@@ -2006,14 +2118,12 @@
       const rgb = hexToRgb(m.color || "#1e3a8a");
       const R = rgb[0], G = rgb[1], B = rgb[2];
 
-      // ---- Card background & border ----
       pdf.setFillColor(255, 255, 255);
       pdf.rect(x, y, w, h, "F");
       pdf.setDrawColor(156, 163, 175);
       pdf.setLineWidth(0.15);
       pdf.rect(x, y, w, h, "S");
 
-      // ---- Header ----
       const headerH = 11;
       pdf.setFillColor(R, G, B);
       pdf.rect(x, y, w, headerH, "F");
@@ -2046,7 +2156,6 @@
       pdf.setFontSize(6);
       pdf.text(fitText(pdf, m.address || "", textMaxW), contentCenterX, y + 8.3, { align: "center" });
 
-      // ---- Photo ----
       const photoW = 20, photoH = 24;
       const photoX = x + (w - photoW) / 2;
       const photoY = y + headerH + 1.5;
@@ -2065,7 +2174,6 @@
         } catch (e) { console.warn("photo addImage failed:", e); }
       }
 
-      // ---- Body ----
       let curY = photoY + photoH + 1;
 
       pdf.setTextColor(R, G, B);
@@ -2094,11 +2202,9 @@
       pdf.text((stu.sec || "").slice(0, 1), tx, curY + 2);
       curY += 3.3;
 
-      // Footer position
       const footerH = 10;
       const footerY = y + h - footerH;
 
-      // Custom rows + session
       const globalSet = new Set(db.customFields);
       const extras = stu.extras || {};
       const customRows = [];
@@ -2139,7 +2245,6 @@
         pdf.text(fitText(pdf, m.session || "", w - 6 - sessW - 0.8), x + 3 + sessW + 0.8, curY + 1.8);
       }
 
-      // ---- Footer ----
       pdf.setDrawColor(229, 231, 235);
       pdf.setLineWidth(0.15);
       pdf.line(x, footerY, x + w, footerY);
@@ -2170,7 +2275,6 @@
     async function savePdfFile(pdf, fileName) {
       const cap = window.Capacitor;
 
-      // Capacitor path: write to Documents (direct save, no dialog)
       if (cap && cap.Plugins && cap.Plugins.Filesystem) {
         try {
           const { Filesystem } = cap.Plugins;
@@ -2189,7 +2293,6 @@
             console.warn("Documents save failed:", docErr);
           }
 
-          // Fallback: Cache + Share
           if (cap.Plugins.Share) {
             try {
               const saved = await Filesystem.writeFile({
@@ -2213,13 +2316,12 @@
         }
       }
 
-      // Browser download fallback (direct — no dialog)
       pdf.save(fileName);
       showToast("✅ PDF downloaded: " + fileName);
     }
 
     /* =========================================================
-       14. CLEAR ALL STUDENTS (keeps school info, labels, logo/sign)
+       13. CLEAR ALL STUDENTS
        ========================================================= */
 
     function clearAllStudents() {
@@ -2230,7 +2332,7 @@
     }
 
     /* =========================================================
-       15. DELETE ALL DATA (full reset — wipes everything)
+       14. DELETE ALL DATA
        ========================================================= */
 
     function deleteAllData(btn) {
@@ -2255,7 +2357,6 @@
       try {
         if (btn) { btn.disabled = true; btn.textContent = "⏳ Deleting..."; }
 
-        // Stop any in-flight operations so they cannot re-save data.
         if (captureTimer) { clearInterval(captureTimer); captureTimer = null; }
         isCounting = false;
         if (currentRecognition) {
@@ -2264,14 +2365,12 @@
         }
         stopCamera();
 
-        // Wipe all browser storage for this origin.
         try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
         try { localStorage.clear(); } catch (e) {}
         try { sessionStorage.clear(); } catch (e) {}
 
         showToast("🗑️ All data deleted. Restarting app...");
 
-        // Reload to a completely fresh state (same as a fresh install).
         setTimeout(function () {
           window.location.reload();
         }, 900);
@@ -2284,7 +2383,7 @@
     }
 
     /* =========================================================
-       16. INIT
+       15. INIT
        ========================================================= */
 
     function init() {
@@ -2292,7 +2391,6 @@
       renderCustomFieldControls();
       persistDB();
       startCamera();
-      ensureMicPermission();
 
       window.addEventListener("pagehide", stopCamera);
       window.addEventListener("beforeunload", stopCamera);
